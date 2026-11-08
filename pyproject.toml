@@ -1,0 +1,14 @@
+[project]
+name = "barcad"
+version = "0.1.0"
+description = "САПР для расчёта стержневых систем на растяжение-сжатие"
+requires-python = ">=3.10"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+ui = ["PySide6"]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
