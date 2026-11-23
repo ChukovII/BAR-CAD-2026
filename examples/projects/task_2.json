@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "title": "Задача 2: силы 3F и F в узлах 2 и 3",
+  "bars": [
+    {
+      "length": 1.0,
+      "area": 3.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 2.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1,
+    4
+  ],
+  "forces": {
+    "2": 3.0,
+    "3": 1.0
+  },
+  "distributed": {}
+}

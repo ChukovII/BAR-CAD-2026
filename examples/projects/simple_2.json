@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "title": "Простая задача 2: заделка справа, сила на левом конце",
+  "bars": [
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    2
+  ],
+  "forces": {
+    "1": 1.0
+  },
+  "distributed": {}
+}

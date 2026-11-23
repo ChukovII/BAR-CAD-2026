@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "title": "Простая задача 4: две заделки, погонная нагрузка",
+  "bars": [
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1,
+    2
+  ],
+  "forces": {},
+  "distributed": {
+    "1": 1.0
+  }
+}

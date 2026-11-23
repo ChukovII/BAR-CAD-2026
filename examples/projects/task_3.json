@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "title": "Задача 3: погонная нагрузка q и сила 4qL влево в узле 2",
+  "bars": [
+    {
+      "length": 2.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 1.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1,
+    3
+  ],
+  "forces": {
+    "2": -4.0
+  },
+  "distributed": {
+    "1": 1.0
+  }
+}

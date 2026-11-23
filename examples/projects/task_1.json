@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "title": "Задача 1: сила 26F в узле 2",
+  "bars": [
+    {
+      "length": 3.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 2.0,
+      "area": 3.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1,
+    3
+  ],
+  "forces": {
+    "2": 26.0
+  },
+  "distributed": {}
+}

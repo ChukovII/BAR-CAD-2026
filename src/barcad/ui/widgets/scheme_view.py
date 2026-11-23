@@ -15,7 +15,8 @@ MARGIN_X = 110        # поля по бокам: там помещаются с
 BAR_HEIGHT = 44.0     # высота самого толстого стержня, px
 FORCE_LEN = 46.0
 FORCE_COLOR = QColor(205, 50, 50)
-Q_COLOR = QColor(40, 110, 205)
+Q_COLOR = QColor(40, 110, 205)          # подписи погонной нагрузки
+Q_ARROW_COLOR = QColor(20, 60, 150)     # стрелки темнее, чтобы читались на заливке стержня
 BAR_COLOR = QColor(125, 165, 215)
 
 
@@ -86,7 +87,7 @@ class SchemeView(QWidget):
         for bar_no, q in sorted(project.distributed.items()):
             if _is_index(bar_no, n_bars) and _finite(q) and q != 0:
                 i = bar_no - 1
-                self._draw_q(p, bg, xs[i], xs[i + 1], y0 - heights[i] / 2 - 12, q)
+                self._draw_q(p, bg, xs[i], xs[i + 1], y0, heights[i], q)
 
         # опоры
         for node in sorted(project.supports):
@@ -159,9 +160,11 @@ class SchemeView(QWidget):
         p.setPen(QPen(fg, 3))
         p.drawLine(QPointF(x, y0 - half), QPointF(x, y0 + half))
         p.setPen(QPen(fg, 1.2))
+        x_left = min(x, x + side * 10)       # штрихи с обеих сторон наклонены одинаково: «/»
+        x_right = max(x, x + side * 10)
         t = -half
         while t < half:
-            p.drawLine(QPointF(x, y0 + t + 8), QPointF(x + side * 10, y0 + t))
+            p.drawLine(QPointF(x_left, y0 + t + 8), QPointF(x_right, y0 + t))
             t += 8
 
     def _draw_force(self, p: QPainter, bg: QColor, x: float, y0: float,
@@ -169,13 +172,15 @@ class SchemeView(QWidget):
         d = 1 if force > 0 else -1
         tip = x + d * FORCE_LEN
         self._draw_arrow(p, x, y0, tip, y0, FORCE_COLOR, width=2.5, head=10)
-        text = f"F{node} = {format_number(force)}"
+        text = f"F{node} = {format_number(abs(force))}"   # направление показывает стрелка
         if d > 0:
             self._draw_label(p, FORCE_COLOR, bg, tip + 4, y0, text, "left")
         else:
             self._draw_label(p, FORCE_COLOR, bg, tip - 4, y0, text, "right")
 
-    def _draw_q(self, p: QPainter, bg: QColor, xa: float, xb: float, y: float, q: float) -> None:
+    def _draw_q(self, p: QPainter, bg: QColor, xa: float, xb: float, y0: float,
+                height: float, q: float) -> None:
+        """Погонная нагрузка: ряд стрелок на оси стержня, подпись над стержнем."""
         d = 1 if q > 0 else -1
         xa += 6
         xb -= 6
@@ -185,5 +190,6 @@ class SchemeView(QWidget):
         step = (xb - xa) / count
         for j in range(count):
             cx = xa + (j + 0.5) * step
-            self._draw_arrow(p, cx - d * 9, y, cx + d * 9, y, Q_COLOR, width=1.5, head=6)
-        self._draw_label(p, Q_COLOR, bg, (xa + xb) / 2, y - 16, f"q = {format_number(q)}", "center")
+            self._draw_arrow(p, cx - d * 9, y0, cx + d * 9, y0, Q_ARROW_COLOR, width=1.5, head=6)
+        self._draw_label(p, Q_COLOR, bg, (xa + xb) / 2, y0 - height / 2 - 12,
+                         f"q = {format_number(abs(q))}", "center")

@@ -5,12 +5,12 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
-from .main_window import MainWindow
+from .shell import ShellWindow
 
 
 def run() -> None:
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    window = MainWindow()
+    window = ShellWindow()
     window.show()
     sys.exit(app.exec())

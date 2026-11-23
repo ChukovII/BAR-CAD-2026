@@ -1,0 +1,179 @@
+"""Главное окно: стартовый экран и три модуля САПР на страницах одного окна."""
+from __future__ import annotations
+
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
+                               QStackedWidget, QVBoxLayout, QWidget)
+
+from .. import APP_NAME, APP_SUBTITLE
+from .launcher_page import LauncherPage
+from .postprocessor_page import PostprocessorPage
+from .preprocessor_page import PreprocessorPage
+from .processor_page import ProcessorPage
+from .session import Session
+
+PAGE_INDEX = {"home": 0, "pre": 1, "proc": 2, "post": 3}
+MODULE_CAPTIONS = {"pre": "1. Препроцессор", "proc": "2. Процессор", "post": "3. Постпроцессор"}
+
+
+class ShellWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(f"{APP_NAME} — {APP_SUBTITLE}")
+        self.resize(1280, 800)
+
+        self.session = Session()
+        self._current: str | None = None
+
+        self.launcher = LauncherPage()
+        self.pre = PreprocessorPage(self.session)
+        self.proc = ProcessorPage(self.session)
+        self.post = PostprocessorPage(self.session)
+
+        self.stack = QStackedWidget()
+        for page in (self.launcher, self.pre, self.proc, self.post):   # порядок = PAGE_INDEX
+            self.stack.addWidget(page)
+
+        self._build_nav()
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.nav)
+        layout.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+        self._build_menu()
+
+        self.launcher.open_requested.connect(self.open_project)
+        self.launcher.module_requested.connect(self.show_module)
+        self.launcher.exit_requested.connect(self.close)
+        self.pre.session_changed.connect(self.refresh_statuses)
+        self.pre.message.connect(self._show_message)
+        self.proc.calculated.connect(self.refresh_statuses)
+        self.post.message.connect(self._show_message)
+
+        self.show_module("home")
+        self.refresh_statuses()
+
+    # --- построение --------------------------------------------------------
+    def _build_nav(self) -> None:
+        self.nav = QWidget()
+        row = QHBoxLayout(self.nav)
+        row.setContentsMargins(8, 6, 8, 6)
+        self.home_button = QPushButton("← Главное меню")
+        self.home_button.clicked.connect(lambda checked=False: self.show_module("home"))
+        row.addWidget(self.home_button)
+        self.nav_buttons: dict[str, QPushButton] = {}
+        for key, caption in MODULE_CAPTIONS.items():
+            button = QPushButton(caption)
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, k=key: self.show_module(k))
+            self.nav_buttons[key] = button
+            row.addWidget(button)
+        row.addStretch(1)
+        self.project_label = QLabel()
+        row.addWidget(self.project_label)
+
+    def _add_action(self, menu, text, slot, shortcut=None) -> QAction:
+        action = QAction(text, self)
+        if shortcut:
+            action.setShortcut(QKeySequence(shortcut))
+        action.triggered.connect(lambda checked=False: slot())
+        menu.addAction(action)
+        return action
+
+    def _build_menu(self) -> None:
+        file_menu = self.menuBar().addMenu("&Файл")
+        self._add_action(file_menu, "Новый проект", self.new_project, "Ctrl+N")
+        self._add_action(file_menu, "Загрузить пример", self.load_sample)
+        file_menu.addSeparator()
+        self._add_action(file_menu, "Открыть файл проекта…", self.open_project, "Ctrl+O")
+        self.save_action = self._add_action(file_menu, "Сохранить файл проекта как…",
+                                            self.save_project, "Ctrl+S")
+        file_menu.addSeparator()
+        self._add_action(file_menu, "Главное меню", lambda: self.show_module("home"), "Ctrl+M")
+        self._add_action(file_menu, "Выход", self.close, "Ctrl+Q")
+
+        data_menu = self.menuBar().addMenu("&Данные")
+        self.check_action = self._add_action(data_menu, "Проверить данные", self.pre.refresh, "F5")
+
+    # --- навигация ------------------------------------------------------------
+    def show_module(self, name: str) -> None:
+        """Переход на страницу. В процессор и постпроцессор пускают только при выполнении
+        условий (см. Session); при уходе из препроцессора предлагается сохранить проект."""
+        if name == self._current:
+            self._update_nav()
+            return
+        if self._current == "pre" and not self.pre.maybe_save():
+            self._update_nav()
+            return
+        if name in ("proc", "post"):
+            ok, reason = (self.session.processor_status() if name == "proc"
+                          else self.session.postprocessor_status())
+            if not ok:
+                QMessageBox.information(self, "Раздел недоступен", reason)
+                self._update_nav()
+                return
+            (self.proc if name == "proc" else self.post).refresh()
+        self._current = name
+        self.stack.setCurrentIndex(PAGE_INDEX[name])
+        self.nav.setVisible(name != "home")
+        self._update_nav()
+
+    def _update_nav(self) -> None:
+        for key, button in self.nav_buttons.items():
+            button.setChecked(key == self._current)
+        on_pre = self._current == "pre"
+        self.save_action.setEnabled(on_pre)
+        self.check_action.setEnabled(on_pre)
+
+    def refresh_statuses(self) -> None:
+        proc_ok, proc_message = self.session.processor_status()
+        post_ok, post_message = self.session.postprocessor_status()
+        self.launcher.set_status(self.session.project_description(), proc_ok, proc_message,
+                                 post_ok, post_message)
+        for key, ok, message in (("proc", proc_ok, proc_message), ("post", post_ok, post_message)):
+            button = self.nav_buttons[key]
+            button.setEnabled(ok)
+            button.setToolTip(message)
+        self.project_label.setText(self.session.path.name if self.session.path else "проект не сохранён")
+        # если открытая страница стала недоступной (например, открыли другой проект), уходим
+        if self._current == "proc":
+            if proc_ok:
+                self.proc.refresh()
+            else:
+                self.show_module("home")
+        elif self._current == "post":
+            if post_ok:
+                self.post.refresh()
+            else:
+                self.show_module("proc" if proc_ok else "home")
+
+    # --- действия меню -----------------------------------------------------------
+    def _on_pre_page(self) -> bool:
+        self.show_module("pre")
+        return self._current == "pre"
+
+    def new_project(self) -> None:
+        if self._on_pre_page():
+            self.pre.new_project()
+
+    def load_sample(self) -> None:
+        if self._on_pre_page():
+            self.pre.load_sample()
+
+    def open_project(self) -> None:
+        self.pre.open_project()
+
+    def save_project(self) -> None:
+        if self._current == "pre":
+            self.pre.save_project_file()
+
+    def _show_message(self, text: str, timeout: int) -> None:
+        self.statusBar().showMessage(text, timeout)
+
+    def closeEvent(self, event) -> None:
+        if self.pre.maybe_save():
+            event.accept()
+        else:
+            event.ignore()

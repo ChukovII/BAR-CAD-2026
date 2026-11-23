@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "title": "Задача 5: четыре стержня, сила qL в узле 3, встречные q на крайних",
+  "bars": [
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 2.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 2.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1,
+    5
+  ],
+  "forces": {
+    "3": 1.0
+  },
+  "distributed": {
+    "1": 1.0,
+    "4": -1.0
+  }
+}

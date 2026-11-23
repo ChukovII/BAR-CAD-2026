@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "title": "Задача 4: заделка слева, сила 2qL влево в узле 2, q на втором стержне",
+  "bars": [
+    {
+      "length": 2.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    },
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1
+  ],
+  "forces": {
+    "2": -2.0
+  },
+  "distributed": {
+    "2": 1.0
+  }
+}

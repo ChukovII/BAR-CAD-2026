@@ -12,7 +12,6 @@ from ..core.diagnostics import Issue, diagnose, has_errors
 from ..core.model import Project
 from ..core.project_file import ProjectFileError, load_project, save_project
 from ..core.sample import sample_project
-from ..io_formats.text_format import FormatError, TextFormat
 from . import forms
 from .widgets.data_table import DataTable
 from .widgets.loads_table import LoadsTable
@@ -113,11 +112,8 @@ class MainWindow(QMainWindow):
         self._add_action(file_menu, "Новый", self.new_project, "Ctrl+N")
         self._add_action(file_menu, "Загрузить пример", self.load_sample)
         file_menu.addSeparator()
-        self._add_action(file_menu, "Открыть исходные данные…", self.open_source, "Ctrl+O")
-        self._add_action(file_menu, "Сохранить исходные данные как…", self.save_source, "Ctrl+S")
-        file_menu.addSeparator()
-        self._add_action(file_menu, "Открыть файл проекта…", self.open_project)
-        self._add_action(file_menu, "Сформировать файл проекта…", self.make_project_file,
+        self._add_action(file_menu, "Открыть файл проекта…", self.open_project, "Ctrl+O")
+        self._add_action(file_menu, "Сохранить файл проекта как…", self.save_project_file,
                          "Ctrl+Shift+S")
         file_menu.addSeparator()
         self._add_action(file_menu, "Выход", self.close, "Ctrl+Q")
@@ -227,39 +223,6 @@ class MainWindow(QMainWindow):
     def load_sample(self) -> None:
         self._load_into_ui(sample_project())
 
-    def open_source(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Открыть исходные данные", "",
-                                              "Исходные данные (*.txt);;Все файлы (*)")
-        if not path:
-            return
-        try:
-            project = TextFormat().read(path)
-        except (FormatError, OSError, UnicodeDecodeError) as exc:
-            QMessageBox.critical(self, "Не удалось открыть файл", str(exc))
-            return
-        self._load_into_ui(project)
-        self.statusBar().showMessage(f"Открыт файл: {path}", 5000)
-
-    def save_source(self) -> None:
-        self._refresh()
-        if any(i.code == forms.BAD_CELL or i.code == forms.DUPLICATE_LOAD for i in self._issues):
-            QMessageBox.warning(self, "Файл не сохранён",
-                                "В таблицах есть незаполненные или нечитаемые ячейки. "
-                                "Исправьте их (см. диагностику) и повторите.")
-            return
-        path, _ = QFileDialog.getSaveFileName(self, "Сохранить исходные данные", "task.txt",
-                                              "Исходные данные (*.txt)")
-        if not path:
-            return
-        if not path.lower().endswith(".txt"):
-            path += ".txt"
-        try:
-            TextFormat().write(self._project, path)
-        except OSError as exc:
-            QMessageBox.critical(self, "Не удалось сохранить файл", str(exc))
-            return
-        self.statusBar().showMessage(f"Исходные данные сохранены: {path}", 5000)
-
     def open_project(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Открыть файл проекта", "",
                                               "Файл проекта (*.json);;Все файлы (*)")
@@ -273,14 +236,23 @@ class MainWindow(QMainWindow):
         self._load_into_ui(project)
         self.statusBar().showMessage(f"Открыт файл проекта: {path}", 5000)
 
-    def make_project_file(self) -> None:
+    def save_project_file(self) -> None:
         self._refresh()
-        if has_errors(self._issues):
-            QMessageBox.warning(self, "Файл проекта не сформирован",
-                                "В исходных данных есть ошибки. Исправьте их "
-                                "(см. диагностику под схемой) и повторите.")
+        if any(i.code in (forms.BAD_CELL, forms.DUPLICATE_LOAD) for i in self._issues):
+            QMessageBox.warning(self, "Файл не сохранён",
+                                "В таблицах есть незаполненные, нечитаемые или повторяющиеся "
+                                "значения. Исправьте их (см. диагностику) и повторите.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Сформировать файл проекта", "project.json",
+        if has_errors(self._issues):
+            answer = QMessageBox.question(
+                self, "В данных есть ошибки",
+                "Формальная диагностика нашла ошибки (см. список под схемой). "
+                "Сохранить файл проекта всё равно?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        path, _ = QFileDialog.getSaveFileName(self, "Сохранить файл проекта", "project.json",
                                               "Файл проекта (*.json)")
         if not path:
             return
@@ -291,4 +263,4 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             QMessageBox.critical(self, "Не удалось сохранить файл проекта", str(exc))
             return
-        self.statusBar().showMessage(f"Файл проекта сформирован: {path}", 5000)
+        self.statusBar().showMessage(f"Файл проекта сохранён: {path}", 5000)

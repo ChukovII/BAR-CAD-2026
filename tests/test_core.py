@@ -12,9 +12,6 @@ from barcad.core import diagnostics as dg
 from barcad.core.calculator import bar_stiffness, node_coordinates, total_length
 from barcad.core.model import Bar, Project
 from barcad.core.project_file import ProjectFileError, load_project, save_project
-from barcad.io_formats import text_format as tf
-
-EXAMPLE = os.path.join(os.path.dirname(__file__), "..", "examples", "example1.txt")
 
 
 def good_project() -> Project:
@@ -100,58 +97,6 @@ class DiagnosticsTests(unittest.TestCase):
         p = good_project()
         p.forces.clear()
         self.assertEqual(dg.diagnose(p), [])
-
-
-class TextFormatTests(unittest.TestCase):
-    def test_parse_example_file(self):
-        p = tf.TextFormat().read(EXAMPLE)
-        self.assertEqual(p.n_bars, 2)
-        self.assertEqual(p.forces, {3: 10000.0})
-        self.assertEqual(p.distributed, {2: 500.0})
-        self.assertEqual(p.supports, {1})
-        self.assertEqual(p.bars[1].area, 2e-4)
-        self.assertEqual(dg.diagnose(p), [])
-
-    def test_decimal_comma(self):
-        p = tf.parse("[BARS]\n1,5 1e-4 2e11 1.6e8\n[SUPPORTS]\n1\n")
-        self.assertEqual(p.bars[0].length, 1.5)
-
-    def test_legacy_fifth_column_becomes_distributed_load(self):
-        p = tf.parse("[BARS]\n1 1 1 1 0\n2 1 1 1 7.5\n")
-        self.assertEqual(p.n_bars, 2)
-        self.assertEqual(p.distributed, {2: 7.5})
-
-    def test_roundtrip(self):
-        p = good_project()
-        self.assertEqual(tf.parse(tf.dumps(p)), p)
-
-    def test_errors_report_line_number(self):
-        with self.assertRaises(tf.FormatError) as ctx:
-            tf.parse("[BARS]\n1 2 3 4\n1 abc 3 4\n")
-        self.assertEqual(ctx.exception.line, 3)
-
-    def test_bad_inputs(self):
-        bad = [
-            "1 2 3 4\n",                         # данные вне раздела
-            "[WRONG]\n",                         # неизвестный раздел
-            "[BARS]\n1 2 3\n",                   # мало чисел
-            "[FORCES]\n2.5 10\n",                # номер узла не целый
-            "[FORCES]\n2 10\n2 20\n",            # дубль силы
-            "[DISTRIBUTED]\n1 5\n1 6\n",         # дубль погонной нагрузки
-            "[DISTRIBUTED]\n1\n",                # нет значения
-            "[BARS\n",                           # нет закрывающей скобки
-        ]
-        for text in bad:
-            with self.subTest(text=text):
-                with self.assertRaises(tf.FormatError):
-                    tf.parse(text)
-
-    def test_file_with_bom(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "bom.txt")
-            with open(path, "w", encoding="utf-8-sig") as f:
-                f.write("[BARS]\n1 1 1 1\n[SUPPORTS]\n1\n")
-            self.assertEqual(tf.TextFormat().read(path).n_bars, 1)
 
 
 class ProjectFileTests(unittest.TestCase):

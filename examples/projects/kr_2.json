@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "title": "Контрольная работа: задача KR2",
+  "bars": [
+    {
+      "length": 3.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 1.0
+    },
+    {
+      "length": 2.0,
+      "area": 3.0,
+      "modulus": 1.0,
+      "allowable": 1.0
+    },
+    {
+      "length": 3.0,
+      "area": 2.0,
+      "modulus": 1.0,
+      "allowable": 1.0
+    }
+  ],
+  "supports": [
+    1,
+    4
+  ],
+  "forces": {
+    "2": -3.0,
+    "3": -3.0
+  },
+  "distributed": {
+    "2": 2.0,
+    "3": -3.0
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "title": "Простая задача 3: заделка слева, погонная нагрузка",
+  "bars": [
+    {
+      "length": 1.0,
+      "area": 1.0,
+      "modulus": 1.0,
+      "allowable": 100.0
+    }
+  ],
+  "supports": [
+    1
+  ],
+  "forces": {},
+  "distributed": {
+    "1": 1.0
+  }
+}
