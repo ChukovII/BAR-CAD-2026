@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from ...core.model import Project
 from ..forms import format_number
-from ..scheme_layout import SchemeLayout, compute_layout
+from ...core.scheme_layout import SchemeLayout, compute_layout
 
 MARGIN_X = 110        # поля по бокам: там помещаются стрелки сил и подписи
 BAR_HEIGHT = 44.0     # высота самого толстого стержня, px
@@ -28,10 +28,26 @@ def _is_index(x, upper: int) -> bool:
     return isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= upper
 
 
+def draw_support(p: QPainter, fg: QColor, x: float, y0: float, side: int,
+                 bar_height: float = BAR_HEIGHT) -> None:
+    """Жёсткая опора: стенка со штриховкой одного наклона. side = +1 — штриховка справа от стенки."""
+    half = bar_height / 2 + 12
+    p.setPen(QPen(fg, 3))
+    p.drawLine(QPointF(x, y0 - half), QPointF(x, y0 + half))
+    p.setPen(QPen(fg, 1.2))
+    x_left = min(x, x + side * 10)       # штрихи с обеих сторон наклонены одинаково: «/»
+    x_right = max(x, x + side * 10)
+    t = -half
+    while t < half:
+        p.drawLine(QPointF(x_left, y0 + t + 8), QPointF(x_right, y0 + t))
+        t += 8
+
+
 class SchemeView(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, show_title: bool = True, min_height: int = 240):
         super().__init__(parent)
-        self.setMinimumSize(420, 240)
+        self.setMinimumSize(420, min_height)
+        self._show_title = show_title
         self._project = Project()
         self._layout: SchemeLayout | None = None
 
@@ -73,7 +89,7 @@ class SchemeView(QWidget):
         xs = [MARGIN_X + pos * width for pos in layout.node_pos]
         heights = [BAR_HEIGHT * t for t in layout.thickness]
 
-        if project.title:
+        if project.title and self._show_title:
             p.drawText(QRectF(12, 6, self.width() - 24, 20),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, project.title)
 
@@ -156,16 +172,7 @@ class SchemeView(QWidget):
         p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
 
     def _draw_support(self, p: QPainter, fg: QColor, x: float, y0: float, side: int) -> None:
-        half = BAR_HEIGHT / 2 + 12
-        p.setPen(QPen(fg, 3))
-        p.drawLine(QPointF(x, y0 - half), QPointF(x, y0 + half))
-        p.setPen(QPen(fg, 1.2))
-        x_left = min(x, x + side * 10)       # штрихи с обеих сторон наклонены одинаково: «/»
-        x_right = max(x, x + side * 10)
-        t = -half
-        while t < half:
-            p.drawLine(QPointF(x_left, y0 + t + 8), QPointF(x_right, y0 + t))
-            t += 8
+        draw_support(p, fg, x, y0, side)
 
     def _draw_force(self, p: QPainter, bg: QColor, x: float, y0: float,
                     force: float, node: int) -> None:

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from barcad.core.diagnostics import diagnose, has_errors
 from barcad.core.editing import delete_bar, delete_bars, move_bar
 from barcad.core.model import Bar, Project
-from barcad.core.sample import sample_project
+from fixtures import sample_project
 from barcad.ui import forms
 
 

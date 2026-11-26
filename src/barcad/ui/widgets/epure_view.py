@@ -1,27 +1,37 @@
-"""Эпюры N, σ и u вдоль всей конструкции (абсцисса — глобальная координата)."""
+"""Эпюры N, σ и u вдоль всей конструкции; над ними — полная расчётная схема.
+
+Эпюры заштрихованы вертикальными линиями (синие — положительные значения, красные —
+отрицательные). Положение узлов совпадает с расчётной схемой над эпюрами и с рисунком
+в отчёте.
+"""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPalette, QPen, QPolygonF
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from ...core.calculator import node_coordinates
 from ...core.model import Project
+from ...core.plot_math import hatch_segments, split_by_sign
+from ...core.scheme_layout import compute_layout, map_x
 from ...postprocessor.fields import epure_series
 from ..forms import format_number
-from ..plot_math import split_by_sign
+from .scheme_view import MARGIN_X, SchemeView
 
 PANELS = (("N", "N"), ("sigma", "σ"), ("u", "u"))
-POSITIVE_FILL = QColor(70, 130, 200, 150)
-NEGATIVE_FILL = QColor(205, 70, 70, 150)
-NEUTRAL_FILL = QColor(150, 150, 150, 120)
-BAR_COLOR = QColor(125, 165, 215)
+POSITIVE_COLOR = QColor(47, 95, 168)
+NEGATIVE_COLOR = QColor(176, 48, 48)
+NEUTRAL_COLOR = QColor(119, 119, 119)
+HATCH_SPACING = 5.0
+SCHEME_HEIGHT = 214
 
 
 class EpureView(QWidget):
+    """Только эпюры (без схемы). Поля по бокам такие же, как у SchemeView."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(520, 420)
+        self.setMinimumSize(520, 330)
         self._project: Project | None = None
         self._displacements: list[float] = []
 
@@ -46,44 +56,39 @@ class EpureView(QWidget):
         p.setPen(QPen(fg))
 
         project = self._project
-        if project is None or not project.bars or len(self._displacements) != project.n_nodes:
+        layout = compute_layout(project) if project is not None else None
+        if (project is None or layout is None or not project.bars
+                or len(self._displacements) != project.n_nodes):
             p.drawText(QRectF(self.rect()), Qt.AlignmentFlag.AlignCenter, "Нет данных для эпюр")
             return
+
         xs = node_coordinates(project)
-        total = xs[-1]
-        left, right, top, bottom = 96, 64, 10, 12
-        plot_w = self.width() - left - right
-        if total <= 0 or plot_w < 100:
+        plot_w = self.width() - 2 * MARGIN_X
+        top, bottom = 4, 8
+        if plot_w < 100:
             return
 
-        def px(x: float) -> float:
-            return left + x / total * plot_w
+        def node_x(k: int) -> float:
+            return MARGIN_X + layout.node_pos[k] * plot_w
 
-        strip_top = top + 16
-        strip_h = 20
-        panels_top = strip_top + strip_h + 10
-        panel_h = (self.height() - panels_top - bottom) / len(PANELS)
+        def bar_x(bar_no: int, x_global: float) -> float:
+            return MARGIN_X + map_x(project, layout, bar_no, x_global, xs) * plot_w
+
+        panel_h = (self.height() - top - bottom) / len(PANELS)
         if panel_h < 50:
             return
 
-        # схема-полоска: стержни и номера узлов
-        p.setPen(QPen(fg, 1.2))
-        p.setBrush(QBrush(BAR_COLOR))
-        for i in range(len(project.bars)):
-            p.drawRect(QRectF(px(xs[i]), strip_top, px(xs[i + 1]) - px(xs[i]), strip_h))
-        for k, x in enumerate(xs, start=1):
-            p.drawText(QRectF(px(x) - 15, top, 30, 16), Qt.AlignmentFlag.AlignCenter, str(k))
         grid = QColor(fg)
-        grid.setAlpha(60)
+        grid.setAlpha(70)
         p.setPen(QPen(grid, 1, Qt.PenStyle.DashLine))
-        for x in xs:
-            p.drawLine(QPointF(px(x), strip_top + strip_h), QPointF(px(x), self.height() - bottom))
+        for k in range(len(layout.node_pos)):
+            p.drawLine(QPointF(node_x(k), 0), QPointF(node_x(k), self.height() - bottom))
 
         for index, (component, symbol) in enumerate(PANELS):
-            self._paint_panel(p, fg, bg, component, symbol, px, panels_top + index * panel_h, panel_h)
+            self._paint_panel(p, fg, bg, component, symbol, node_x, bar_x, top + index * panel_h, panel_h)
 
     def _paint_panel(self, p: QPainter, fg: QColor, bg: QColor, component: str, symbol: str,
-                     px, panel_top: float, panel_h: float) -> None:
+                     node_x, bar_x, panel_top: float, panel_h: float) -> None:
         series = epure_series(self._project, self._displacements, component)
         v_max = max((abs(v) for points in series for _, v in points), default=0.0) or 1.0
         base_y = panel_top + panel_h / 2
@@ -95,30 +100,30 @@ class EpureView(QWidget):
             return base_y - v / v_max * half
 
         p.setPen(QPen(fg))
-        p.drawText(QRectF(6, base_y - 22, 84, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   symbol)
-        p.drawText(QRectF(6, base_y + 2, 88, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   f"max {format_number(v_max)}")
+        p.drawText(QRectF(6, base_y - 22, MARGIN_X - 12, 18),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, symbol)
+        p.drawText(QRectF(6, base_y + 2, MARGIN_X - 12, 18),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f"max {format_number(v_max)}")
         p.setPen(QPen(fg, 1.2))
-        p.drawLine(QPointF(px(0.0), base_y), QPointF(self.width() - 40, base_y))
+        p.drawLine(QPointF(node_x(0) - 12, base_y), QPointF(node_x(len(series)) + 12, base_y))
 
-        for points in series:
+        for bar_no, points in enumerate(series, start=1):
             for sign, run in split_by_sign(points):
-                fill = POSITIVE_FILL if sign > 0 else NEGATIVE_FILL if sign < 0 else NEUTRAL_FILL
-                coords = [QPointF(px(run[0][0]), base_y)]
-                coords += [QPointF(px(x), py(v)) for x, v in run]
-                coords.append(QPointF(px(run[-1][0]), base_y))
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QBrush(fill))
-                p.drawPolygon(QPolygonF(coords))
-            p.setPen(QPen(fg, 1.6))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawPolyline(QPolygonF([QPointF(px(x), py(v)) for x, v in points]))
+                color = POSITIVE_COLOR if sign > 0 else NEGATIVE_COLOR if sign < 0 else NEUTRAL_COLOR
+                run_px = [(bar_x(bar_no, x), py(v)) for x, v in run]
+                p.setPen(QPen(color, 1.0))
+                for x, y_base, y_curve in hatch_segments(run_px, base_y, HATCH_SPACING, MARGIN_X):
+                    p.drawLine(QPointF(x, y_base), QPointF(x, y_curve))
+                outline = [QPointF(run_px[0][0], base_y)] + [QPointF(x, y) for x, y in run_px]
+                outline.append(QPointF(run_px[-1][0], base_y))
+                p.setPen(QPen(color, 1.8))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPolygon(QPolygonF(outline))
             for x, v in (points[0], points[-1]):
                 if v != 0:
-                    anchor = "left" if x == points[0][0] else "right"
-                    self._draw_value(p, fg, bg, px(x), py(v) - 9 if v > 0 else py(v) + 9,
-                                     format_number(v), anchor)
+                    at_start = x == points[0][0]
+                    self._draw_value(p, fg, bg, bar_x(bar_no, x), py(v) - 9 if v > 0 else py(v) + 9,
+                                     format_number(v), "left" if at_start else "right")
 
     def _draw_value(self, p: QPainter, fg: QColor, bg: QColor, x: float, y: float, text: str,
                     anchor: str) -> None:
@@ -131,3 +136,22 @@ class EpureView(QWidget):
         p.fillRect(box, bg)
         p.setPen(QPen(fg))
         p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+
+
+class EpurePanel(QWidget):
+    """Вкладка «Эпюры»: сверху вся расчётная схема (стержни, опоры, нагрузки), под ней эпюры."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.scheme = SchemeView(show_title=False, min_height=SCHEME_HEIGHT)
+        self.scheme.setFixedHeight(SCHEME_HEIGHT)
+        self.epure = EpureView()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.scheme)
+        layout.addWidget(self.epure, 1)
+
+    def set_data(self, project: Project | None, displacements) -> None:
+        self.scheme.set_project(project if project is not None else Project())
+        self.epure.set_data(project, displacements)

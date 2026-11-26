@@ -67,6 +67,33 @@ def sample_bar(project: Project, displacements, bar_no: int, points: int = 51) -
             for i in range(points)]
 
 
+MAX_STEP_POINTS = 2000      # не больше точек на один стержень при просмотре с заданным шагом
+
+
+def sample_bar_step(project: Project, displacements, bar_no: int, step: float) -> list[SectionValues]:
+    """Значения в сечениях стержня с постоянным шагом step от его начала.
+
+    Точки: x = 0, step, 2·step, … ; конец стержня (x = L) включается всегда, даже если шаг на
+    длину не делится нацело (тогда последний интервал короче).
+    """
+    if not step > 0 or math.isinf(step):
+        raise ValueError("Шаг должен быть положительным числом.")
+    _check(project, displacements)
+    if not 1 <= bar_no <= project.n_bars:
+        raise ValueError(f"Нет стержня {bar_no} (стержней: {project.n_bars}).")
+    length = project.bars[bar_no - 1].length
+    count = int(length / step * (1 + 1e-12) + 1e-9)       # сколько целых шагов укладывается
+    if count + 2 > MAX_STEP_POINTS:
+        raise ValueError(f"Слишком мелкий шаг: на стержне {bar_no} получилось бы больше "
+                         f"{MAX_STEP_POINTS} точек. Увеличьте шаг.")
+    xs = [min(i * step, length) for i in range(count + 1)]
+    if length - xs[-1] > 1e-9 * length:                   # остаток до конца стержня
+        xs.append(length)
+    else:
+        xs[-1] = length                                   # убрать накопленную погрешность
+    return [values_at(project, displacements, bar_no, x) for x in xs]
+
+
 def sections_at_global(project: Project, displacements, x_global: float) -> list[SectionValues]:
     """Сечение по глобальной координате. В узле между стержнями вернёт два значения
     (конец левого и начало правого стержня): там возможен скачок N из-за узловой силы."""
@@ -97,6 +124,16 @@ def epure_series(project: Project, displacements, component: str,
         sample = sample_bar(project, displacements, p, 2 if linear else points)
         series.append([(s.x_global, s.component(component)) for s in sample])
     return series
+
+
+def component_range(project: Project, displacements, component: str,
+                    points: int = 101) -> tuple[float, float]:
+    """Наименьшее и наибольшее значение компоненты по всем стержням (общая шкала графиков)."""
+    if component not in COMPONENTS:
+        raise ValueError(f"Неизвестная компонента: {component!r}.")
+    values = [s.component(component) for p in range(1, project.n_bars + 1)
+              for s in sample_bar(project, displacements, p, points)]
+    return min(values), max(values)
 
 
 # --- анализ результатов ---------------------------------------------------------------

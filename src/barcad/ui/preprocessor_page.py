@@ -3,15 +3,18 @@ from __future__ import annotations
 
 from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QFileDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QSplitter, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QDockWidget, QFileDialog, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMainWindow, QMessageBox, QTabWidget, QVBoxLayout,
+                               QWidget)
 
 from ..core import editing
 from ..core.diagnostics import Issue, diagnose, has_errors
 from ..core.model import Project
 from ..core.project_file import ProjectFileError, load_project, save_project, to_dict
-from ..core.sample import sample_project
+from ..examples import get_example, write_example
 from . import forms
+from .dialogs import ask_choice
+from .paths import remember_dir, start_dir, suggest_path
 from .session import Session
 from .widgets.data_table import DataTable
 from .widgets.loads_table import LoadsTable
@@ -22,8 +25,11 @@ COLOR_WARNING = QColor(195, 125, 0)
 COLOR_OK = QColor(45, 150, 75)
 
 
-class PreprocessorPage(QWidget):
-    """Сигналы: session_changed — проект открыт, сохранён или сброшен (сессия обновлена);
+class PreprocessorPage(QMainWindow):
+    """Страница препроцессора. Панели (Стержни, Нагрузки, Опоры, Диагностика) можно перетаскивать,
+    собирать во вкладки и отделять в отдельные окна; по умолчанию они внутри приложения.
+
+    Сигналы: session_changed — проект открыт, сохранён или сброшен (сессия обновлена);
     message — текст для строки состояния окна."""
 
     session_changed = Signal()
@@ -31,7 +37,10 @@ class PreprocessorPage(QWidget):
 
     def __init__(self, session: Session, parent=None):
         super().__init__(parent)
+        self.setWindowFlags(Qt.WindowType.Widget)          # страница, а не отдельное окно
         self.session = session
+        self._docks: list[QDockWidget] = []
+        self._floating_hidden: list[QDockWidget] = []
         self._project = Project()
         self._issues: list[Issue] = []
         self._snapshot = to_dict(Project())     # состояние, записанное в файл (или пустое)
@@ -45,6 +54,16 @@ class PreprocessorPage(QWidget):
         self.refresh()
 
     # --- построение интерфейса ---------------------------------------------
+    def _add_dock(self, title: str, widget: QWidget, area) -> QDockWidget:
+        dock = QDockWidget(title, self)
+        dock.setObjectName(title)
+        dock.setWidget(widget)
+        dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable
+                         | QDockWidget.DockWidgetFeature.DockWidgetFloatable)
+        self.addDockWidget(area, dock)
+        self._docks.append(dock)
+        return dock
+
     def _build_ui(self) -> None:
         self.title_edit = QLineEdit()
         self.title_edit.setPlaceholderText("Название задачи")
@@ -67,42 +86,47 @@ class PreprocessorPage(QWidget):
         for table in (self.bars_table, self.loads_table, self.supports_table):
             table.changed.connect(self._schedule_refresh)
 
-        tabs = QTabWidget()
-        tabs.addTab(self.bars_table, "Стержни")
-        tabs.addTab(self.loads_table, "Нагрузки")
-        tabs.addTab(self.supports_table, "Опоры")
-
-        hint = QLabel("Силы задаются в узлах, погонные нагрузки — на стержнях. Стержень p "
-                      "соединяет узлы p и p+1. Единицы измерения выбирайте единообразно "
-                      "(например, СИ).")
-        hint.setWordWrap(True)
-
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.addWidget(self.title_edit)
-        left_layout.addWidget(tabs)
-        left_layout.addWidget(hint)
-
         self.scheme = SchemeView()
         self.log = QListWidget()
         self.log.setWordWrap(True)
 
-        right = QSplitter(Qt.Orientation.Vertical)
-        right.addWidget(self.scheme)
-        right.addWidget(self.log)
-        right.setStretchFactor(0, 4)
-        right.setStretchFactor(1, 1)
+        hint = QLabel("Силы задаются в узлах, погонные нагрузки — на стержнях. Стержень p "
+                      "соединяет узлы p и p+1. Единицы измерения выбирайте единообразно "
+                      "(например, СИ). Панели можно перетаскивать за заголовок и отделять в окно.")
+        hint.setWordWrap(True)
 
-        main = QSplitter(Qt.Orientation.Horizontal)
-        main.addWidget(left)
-        main.addWidget(right)
-        main.setStretchFactor(0, 2)
-        main.setStretchFactor(1, 3)
-        main.setSizes([440, 760])
+        central = QWidget()
+        central_layout = QVBoxLayout(central)
+        central_layout.addWidget(self.title_edit)
+        central_layout.addWidget(self.scheme, 1)
+        central_layout.addWidget(hint)
+        self.setCentralWidget(central)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(main)
+        self.setDockNestingEnabled(True)
+        self.setTabPosition(Qt.DockWidgetArea.AllDockWidgetAreas, QTabWidget.TabPosition.North)
+        left = Qt.DockWidgetArea.LeftDockWidgetArea
+        bars_dock = self._add_dock("Стержни", self.bars_table, left)
+        loads_dock = self._add_dock("Нагрузки", self.loads_table, left)
+        supports_dock = self._add_dock("Опоры", self.supports_table, left)
+        self.tabifyDockWidget(bars_dock, loads_dock)
+        self.tabifyDockWidget(bars_dock, supports_dock)
+        bars_dock.raise_()
+        diagnostics_dock = self._add_dock("Диагностика", self.log, Qt.DockWidgetArea.BottomDockWidgetArea)
+        self.resizeDocks([bars_dock], [480], Qt.Orientation.Horizontal)
+        self.resizeDocks([diagnostics_dock], [150], Qt.Orientation.Vertical)
+
+    def hideEvent(self, event):
+        """Отделённые панели — отдельные окна: при уходе со страницы прячем их."""
+        self._floating_hidden = [d for d in self._docks if d.isFloating() and d.isVisible()]
+        for dock in self._floating_hidden:
+            dock.hide()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        for dock in self._floating_hidden:
+            dock.show()
+        self._floating_hidden = []
+        super().showEvent(event)
 
     # --- обновление схемы и диагностики -------------------------------------
     def _schedule_refresh(self) -> None:
@@ -205,20 +229,28 @@ class PreprocessorPage(QWidget):
         return bool(cell_issues) or to_dict(project) != self._snapshot
 
     def maybe_save(self) -> bool:
-        """Если есть несохранённые изменения, спрашивает, что делать. False — отмена."""
+        """Если есть несохранённые изменения, спрашивает, что делать. False — отмена.
+        «Не сохранять» отменяет изменения: данные возвращаются к последнему сохранённому
+        состоянию (или к пустому проекту, если проект ещё не сохранялся)."""
         if not self.has_unsaved_changes():
             return True
-        answer = QMessageBox.question(
+        choice = ask_choice(
             self, "Несохранённые изменения",
-            "В проекте есть несохранённые изменения. Сохранить их в файл проекта?",
-            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Save)
-        if answer == QMessageBox.StandardButton.Cancel:
-            return False
-        if answer == QMessageBox.StandardButton.Save:
+            "В проекте есть несохранённые изменения. Сохранить их в файл проекта?\n\n"
+            "Если не сохранять, внесённые изменения будут отменены.",
+            ["Сохранить", "Не сохранять (отменить изменения)", "Отмена"])
+        if choice == 0:
             return self.save_project_file()
-        return True
+        if choice == 1:
+            self._revert_to_saved()
+            return True
+        return False
+
+    def _revert_to_saved(self) -> None:
+        saved = self.session.project
+        self._load_into_ui(saved if saved is not None else Project())
+        self._snapshot = to_dict(self._project)
+        self.message.emit("Несохранённые изменения отменены.", 6000)
 
     def new_project(self) -> None:
         if not self.maybe_save():
@@ -228,22 +260,30 @@ class PreprocessorPage(QWidget):
         self.session.clear()
         self.session_changed.emit()
 
-    def load_sample(self) -> None:
+    def open_example(self, key: str) -> None:
+        """Открывает встроенную тестовую задачу как обычный файл проекта (он записывается в
+        папку примеров), поэтому её сразу можно считать в процессоре."""
         if not self.maybe_save():
             return
-        self._load_into_ui(sample_project())
-        self._snapshot = to_dict(self._project)
-        self.session.clear()
-        self.session_changed.emit()
-        self.message.emit("Загружен пример. Чтобы рассчитать его, сохраните проект в файл.", 8000)
+        example = get_example(key)
+        try:
+            path = write_example(key)
+        except OSError as exc:
+            QMessageBox.critical(self, "Не удалось открыть пример",
+                                 f"Не получилось записать файл примера:\n{exc}")
+            return
+        self._open_path(path, f"Открыт пример «{example.title}». Файл: {path}")
 
     def open_project(self) -> None:
         if not self.maybe_save():
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Открыть файл проекта", "",
+        path, _ = QFileDialog.getOpenFileName(self, "Открыть файл проекта", start_dir(self.session),
                                               "Файл проекта (*.json);;Все файлы (*)")
-        if not path:
-            return
+        if path:
+            remember_dir(self.session, path)
+            self._open_path(path, f"Открыт файл проекта: {path}")
+
+    def _open_path(self, path, status_text: str) -> None:
         try:
             project = load_project(path)
         except (ProjectFileError, OSError, UnicodeDecodeError) as exc:
@@ -253,7 +293,7 @@ class PreprocessorPage(QWidget):
         self._snapshot = to_dict(self._project)
         self.session.set_project(project, path)       # расчёт идёт по данным из файла
         self.session_changed.emit()
-        self.message.emit(f"Открыт файл проекта: {path}", 5000)
+        self.message.emit(status_text, 8000)
 
     def save_project_file(self) -> bool:
         """Сохраняет проект в файл. True — сохранено."""
@@ -264,17 +304,16 @@ class PreprocessorPage(QWidget):
                                 "значения. Исправьте их (см. диагностику) и повторите.")
             return False
         if has_errors(self._issues):
-            answer = QMessageBox.question(
+            choice = ask_choice(
                 self, "В данных есть ошибки",
-                "Формальная диагностика нашла ошибки (см. список под схемой). "
+                "Формальная диагностика нашла ошибки (см. панель «Диагностика»). "
                 "Сохранить файл проекта всё равно? Процессор не сможет рассчитать такой проект.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
+                ["Сохранить", "Отмена"], default=1)
+            if choice != 0:
                 return False
-        suggested = str(self.session.path) if self.session.path else "project.json"
-        path, _ = QFileDialog.getSaveFileName(self, "Сохранить файл проекта", suggested,
-                                              "Файл проекта (*.json)")
+        name = self.session.path.name if self.session.path else "project.json"
+        path, _ = QFileDialog.getSaveFileName(self, "Сохранить файл проекта",
+                                              suggest_path(self.session, name), "Файл проекта (*.json)")
         if not path:
             return False
         if not path.lower().endswith(".json"):
@@ -285,7 +324,8 @@ class PreprocessorPage(QWidget):
             QMessageBox.critical(self, "Не удалось сохранить файл проекта", str(exc))
             return False
         self._snapshot = to_dict(self._project)
-        self.session.set_project(self._project, path)
+        remember_dir(self.session, path)
+        self.session.save_project(self._project, path)
         self.session_changed.emit()
         self.message.emit(f"Файл проекта сохранён: {path}", 5000)
         return True

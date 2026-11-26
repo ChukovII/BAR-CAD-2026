@@ -1,7 +1,5 @@
-"""Встроенный пример исходных данных (для демонстрации и первого запуска)."""
-from __future__ import annotations
-
-from .model import Bar, Project
+"""Общие данные для тестов."""
+from barcad.core.model import Bar, Project
 
 
 def sample_project() -> Project:

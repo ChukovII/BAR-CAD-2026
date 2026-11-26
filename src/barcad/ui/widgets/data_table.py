@@ -5,6 +5,8 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
+from .result_tables import style_table
+
 
 class DataTable(QWidget):
     """Таблица строк-текстов. Сигнал changed — при любом изменении данных.
@@ -31,6 +33,7 @@ class DataTable(QWidget):
                 header_item = self.table.horizontalHeaderItem(i)
                 if header_item is not None:
                     header_item.setToolTip(tip)
+        style_table(self.table)
         self.table.itemChanged.connect(lambda _item: self.changed.emit())
 
         add_btn = QPushButton("Добавить")

@@ -12,9 +12,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from barcad.core.model import Bar, Project
 from barcad.core.project_file import load_project
-from barcad.postprocessor.fields import (analyze, epure_series, sample_bar, sections_at_global,
-                                         values_at)
-from barcad.postprocessor.report import build_report_html, epure_svg
+from barcad.postprocessor.fields import (analyze, component_range, epure_series, sample_bar,
+                                         sections_at_global, values_at)
+from barcad.postprocessor.figure import build_figure_svg
+from barcad.postprocessor.report import build_report_html
 from barcad.processor.results_file import make_results
 from barcad.processor.solver import solve
 
@@ -118,6 +119,21 @@ class SectionsTests(unittest.TestCase):
                 sections_at_global(self.project, self.result.displacements, x)
 
 
+class ComponentRangeTests(unittest.TestCase):
+    def test_range_covers_all_bars(self):
+        project, result = solved("task_5")                       # N от -0.75 до 1.25 по всем стержням
+        lo, hi = component_range(project, result.displacements, "N")
+        self.assertAlmostEqual(lo, -0.75)
+        self.assertAlmostEqual(hi, 1.25)
+        lo, hi = component_range(project, result.displacements, "u")
+        self.assertGreaterEqual(hi, 1.0 - 1e-9)
+
+    def test_unknown_component(self):
+        project, result = solved("task_1")
+        with self.assertRaises(ValueError):
+            component_range(project, result.displacements, "bogus")
+
+
 class EpureTests(unittest.TestCase):
     def test_series_shapes(self):
         project, result = solved("task_5")                    # q на стержнях 1 и 4
@@ -175,24 +191,67 @@ class AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(a.max_u_x, 0.5)
 
 
-class ReportTests(unittest.TestCase):
+class FigureTests(unittest.TestCase):
     def test_svg_is_well_formed_for_all_problems(self):
         for name in reference():
             with self.subTest(problem=name):
                 project, result = solved(name)
-                for component in ("N", "sigma", "u"):
-                    root = ET.fromstring(epure_svg(project, result.displacements, component))
-                    self.assertTrue(root.tag.endswith("svg"))
+                root = ET.fromstring(build_figure_svg(project, result.displacements))
+                self.assertTrue(root.tag.endswith("svg"))
+                self.assertEqual(root.get("width"), "900")
 
+    def test_figure_contains_scheme_and_hatched_epures(self):
+        project, result = solved("task_1")
+        svg = build_figure_svg(project, result.displacements)
+        root = ET.fromstring(svg)
+        ns = "{http://www.w3.org/2000/svg}"
+        texts = [t.text for t in root.iter(ns + "text")]
+        for expected in ("N", "σ", "u", "F2 = 26", "1", "2", "3", "L = 3", "L = 2"):
+            self.assertIn(expected, texts)
+        lines = list(root.iter(ns + "line"))
+        stripes = [ln for ln in lines if ln.get("x1") == ln.get("x2") and ln.get("stroke-width") == "0.7"]
+        self.assertGreater(len(stripes), 100)                      # частая вертикальная штриховка
+        colors = {ln.get("stroke") for ln in stripes}
+        self.assertEqual(colors, {"#2f5fa8", "#b03030"})           # + синим, − красным (N: +8 и −18)
+        xs = sorted({float(ln.get("x1")) for ln in stripes})
+        gaps = [b - a for a, b in zip(xs, xs[1:])]
+        self.assertAlmostEqual(min(gaps), 4.0, places=1)           # шаг штриховки 4 px
+
+    def test_figure_has_no_sign_circles_but_notes_when_not_to_scale(self):
+        project, result = solved("task_1")
+        svg = build_figure_svg(project, result.displacements)
+        self.assertNotIn(">+<", svg)
+        self.assertNotIn(">−<", svg)
+        skewed = Project(bars=[Bar(1000, 1, 1, 9), Bar(1, 1, 1, 9)], supports={1}, forces={3: 1.0})
+        svg = build_figure_svg(skewed, solve(skewed).displacements)
+        self.assertIn("не в масштабе", svg)
+        ET.fromstring(svg)
+
+    def test_epures_align_with_scheme_nodes(self):
+        # вертикальные линии узлов и границы эпюр лежат на одних и тех же x
+        project, result = solved("task_5")
+        root = ET.fromstring(build_figure_svg(project, result.displacements))
+        ns = "{http://www.w3.org/2000/svg}"
+        dashed = sorted({round(float(ln.get("x1")), 1) for ln in root.iter(ns + "line")
+                         if ln.get("stroke-dasharray")})
+        self.assertEqual(len(dashed), project.n_nodes)
+
+    def test_figure_for_invalid_lengths_raises(self):
+        with self.assertRaises(ValueError):
+            build_figure_svg(Project(bars=[Bar(0, 1, 1, 1)], supports={1}), [0.0, 0.0])
+
+
+class ReportTests(unittest.TestCase):
     def test_report_contents_and_escaping(self):
         project, result = solved("kr_2")
         project.title = "Задача <1> & «тест»"
         html_text = build_report_html(project, make_results(project, result))
         self.assertIn("Задача &lt;1&gt; &amp; «тест»", html_text)
         self.assertNotIn("<1>", html_text)
-        self.assertEqual(html_text.count("<svg"), 3)
+        self.assertEqual(html_text.count("<svg"), 1)               # один общий рисунок
+        self.assertLess(html_text.index("<svg"), html_text.index("Исходные данные"))
         self.assertIn("НЕ выполняется для стержней: 1, 2, 3", html_text)
-        self.assertIn("-6.04839", html_text)                  # Δ₂ = −375/62
+        self.assertIn("-6.04839", html_text)                      # Δ₂ = −375/62
         self.assertIn("Узлы с опорами: 1, 4.", html_text)
 
     def test_report_for_ok_project(self):
@@ -201,12 +260,43 @@ class ReportTests(unittest.TestCase):
         self.assertIn("выполняется для всех стержней", html_text)
         self.assertIn("Проверка равновесия", html_text)
 
+    def test_report_with_custom_figure_for_pdf(self):
+        project, result = solved("task_2")
+        html_text = build_report_html(project, make_results(project, result),
+                                      figure_html='<img src="report_figure" width="660">')
+        self.assertIn('<img src="report_figure" width="660">', html_text)
+        self.assertNotIn("<svg", html_text)
+        self.assertNotIn('class="', html_text)                     # без CSS-классов (QTextDocument)
+
     def test_report_works_without_loads_and_with_zero_field(self):
         project = Project(bars=[Bar(1, 1, 1, 5)], supports={1}, title="пусто")
         result = solve(project)
         html_text = build_report_html(project, make_results(project, result))
-        self.assertEqual(html_text.count("<svg"), 3)
+        self.assertEqual(html_text.count("<svg"), 1)
+
+    def test_resolve_report_target(self):
+        from barcad.postprocessor.report import resolve_report_target as resolve
+        self.assertEqual(resolve("a.pdf", "HTML-файл (*.html)"), ("pdf", "a.pdf"))
+        self.assertEqual(resolve("a.HTML", "PDF-файл (*.pdf)"), ("html", "a.HTML"))
+        self.assertEqual(resolve("a.htm"), ("html", "a.htm"))
+        self.assertEqual(resolve("task.report", "PDF-файл (*.pdf)"), ("pdf", "task.report.pdf"))
+        self.assertEqual(resolve("task.report", "HTML-файл (*.html)"), ("html", "task.report.html"))
+        self.assertEqual(resolve("task"), ("html", "task.html"))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PdfReportHtmlTest(unittest.TestCase):
+    """Разметка для PDF: без max-width/«margin: auto», таблицы на всю ширину без переносов."""
+
+    def test_pdf_markup_has_no_auto_margins(self):
+        from fixtures import sample_project
+        project = sample_project()
+        results = make_results(project, solve(project))
+        pdf = build_report_html(project, results, for_pdf=True)
+        self.assertNotIn("max-width", pdf)
+        self.assertNotIn("auto", pdf)
+        self.assertIn('width="100%"', pdf)
+        self.assertIn("max-width", build_report_html(project, results))   # HTML для браузера прежний

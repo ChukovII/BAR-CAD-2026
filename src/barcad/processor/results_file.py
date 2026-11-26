@@ -1,4 +1,4 @@
-"""Файл результатов расчёта (лежит рядом с файлом проекта: <имя>.results.json).
+"""Файл результатов расчёта (JSON). Сохраняется туда, куда укажет пользователь.
 
 В файле хранится хэш исходных данных, по которым считали. Если проект позже изменили,
 хэши не совпадут, и результаты будут признаны устаревшими.
@@ -47,12 +47,6 @@ def project_hash(project: Project) -> str:
     }
     text = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def results_path_for(project_path: str | Path) -> Path:
-    """task.json -> task.results.json (в той же папке)."""
-    path = Path(project_path)
-    return path.with_name(path.stem + ".results.json")
 
 
 def make_results(project: Project, solver_result: SolverResult) -> Results:

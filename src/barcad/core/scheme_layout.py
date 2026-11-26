@@ -4,7 +4,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from ..core.model import Project
+from .calculator import node_coordinates
+from .model import Project
 
 MIN_FRACTION = 0.06   # минимальная доля длины схемы, отводимая одному стержню
 MIN_THICKNESS = 0.4   # относительная толщина самого тонкого стержня
@@ -49,3 +50,17 @@ def compute_layout(project: Project) -> SchemeLayout | None:
             thickness.append(0.7)
 
     return SchemeLayout(node_pos=node_pos, thickness=thickness, distorted=distorted)
+
+
+def map_x(project: Project, layout: SchemeLayout, bar_no: int, x_global: float,
+          xs: list[float] | None = None) -> float:
+    """Глобальная координата точки стержня bar_no -> положение на схеме (доля от 0 до 1).
+
+    Учитывает раскладку (укороченные стержни растянуты), поэтому эпюры совпадают со схемой.
+    """
+    if xs is None:
+        xs = node_coordinates(project)
+    length = project.bars[bar_no - 1].length
+    t = min(max((x_global - xs[bar_no - 1]) / length, 0.0), 1.0)
+    left, right = layout.node_pos[bar_no - 1], layout.node_pos[bar_no]
+    return left + t * (right - left)

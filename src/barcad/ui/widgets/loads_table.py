@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QPushButton,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import forms
+from .result_tables import style_table
 
 
 class LoadsTable(QWidget):
@@ -27,6 +28,7 @@ class LoadsTable(QWidget):
             header_item = self.table.horizontalHeaderItem(i)
             if header_item is not None:
                 header_item.setToolTip(tip)
+        style_table(self.table)
         self.table.itemChanged.connect(lambda _item: self.changed.emit())
 
         add_force = QPushButton("Добавить силу")

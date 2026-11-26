@@ -9,7 +9,7 @@ from barcad.core.project_file import load_project
 from barcad.postprocessor.fields import analyze
 from barcad.postprocessor.report import analysis_text
 from barcad.processor.solver import solve
-from barcad.ui.plot_math import nice_ticks, split_by_sign
+from barcad.core.plot_math import hatch_segments, marker_position, nice_ticks, split_by_sign
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "examples", "projects")
 
@@ -64,6 +64,46 @@ class NiceTicksTests(unittest.TestCase):
     def test_degenerate(self):
         self.assertEqual(nice_ticks(2, 2), [2])
         self.assertEqual(nice_ticks(5, 1), nice_ticks(1, 5))
+
+
+class HatchTests(unittest.TestCase):
+    def test_triangle_hatch_positions_and_heights(self):
+        run = [(0.0, 100.0), (20.0, 60.0)]                    # кривая поднимается над базой y = 100
+        segments = hatch_segments(run, 100.0, 5.0)
+        self.assertEqual([round(s[0], 6) for s in segments], [5.0, 10.0, 15.0, 20.0])
+        self.assertEqual(segments[0], (5.0, 100.0, 90.0))
+        self.assertAlmostEqual(segments[-1][2], 60.0)
+
+    def test_common_grid_for_neighbouring_runs(self):
+        left = hatch_segments([(0.0, 90.0), (12.0, 90.0)], 100.0, 5.0, origin=3.0)
+        right = hatch_segments([(12.0, 80.0), (30.0, 80.0)], 100.0, 5.0, origin=3.0)
+        xs = [s[0] for s in left + right]
+        self.assertTrue(all(abs((x - 3.0) / 5.0 - round((x - 3.0) / 5.0)) < 1e-9 for x in xs))
+        self.assertEqual(len(xs), len(set(round(x, 6) for x in xs)))     # граничный штрих не удваивается
+
+    def test_zero_height_and_degenerate_runs(self):
+        self.assertEqual(hatch_segments([(0.0, 100.0), (30.0, 100.0)], 100.0, 4.0), [])
+        self.assertEqual(hatch_segments([(5.0, 90.0)], 100.0, 4.0), [])
+        self.assertEqual(hatch_segments([(5.0, 90.0), (5.0, 80.0)], 100.0, 4.0), [])
+        self.assertEqual(hatch_segments([(0.0, 90.0), (9.0, 90.0)], 100.0, 0), [])
+
+    def test_hatch_follows_curve(self):
+        run = [(0.0, 100.0), (10.0, 80.0), (20.0, 100.0)]
+        heights = {s[0]: s[2] for s in hatch_segments(run, 100.0, 5.0)}
+        self.assertAlmostEqual(heights[5.0], 90.0)
+        self.assertAlmostEqual(heights[10.0], 80.0)
+        self.assertAlmostEqual(heights[15.0], 90.0)
+
+
+class MarkerTests(unittest.TestCase):
+    def test_big_region_gets_marker_in_the_middle(self):
+        x, y = marker_position([(0.0, 60.0), (100.0, 60.0)], 100.0)
+        self.assertEqual((x, y), (50.0, 80.0))
+
+    def test_small_regions_get_none(self):
+        self.assertIsNone(marker_position([(0.0, 60.0), (20.0, 60.0)], 100.0))       # узкий
+        self.assertIsNone(marker_position([(0.0, 95.0), (100.0, 95.0)], 100.0))      # низкий
+        self.assertIsNone(marker_position([(0.0, 60.0)], 100.0))
 
 
 class AnalysisTextTests(unittest.TestCase):

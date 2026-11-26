@@ -1,80 +1,79 @@
-"""Отчёт по решению задачи: самодостаточный HTML-файл с таблицами и эпюрами (SVG)."""
+"""Отчёт по решению задачи: HTML (с рисунком в SVG) или тот же HTML для печати в PDF.
+
+Разметка намеренно простая (атрибуты таблиц, инлайн-стили), чтобы её одинаково выводили
+и браузер, и QTextDocument при записи PDF.
+"""
 from __future__ import annotations
 
 import html
-import math
 
 from ..core.calculator import node_coordinates
 from ..core.model import Project
 from ..processor.results_file import Results
-from .fields import COMPONENT_NAMES, COMPONENTS, Analysis, analyze, epure_series
+from .fields import Analysis, analyze
+from .figure import build_figure_svg, format_value as _fmt
 
-SVG_FILL = "#7da5d7"
-SVG_STROKE = "#1f4e8c"
-
-
-def _fmt(x) -> str:
-    if isinstance(x, float) and math.isinf(x):
-        return "∞"
-    if not isinstance(x, (int, float)):
-        return html.escape(str(x))
-    return "0" if x == 0 else f"{x:.6g}"
+OK_STYLE = "color:#1d7a3a;font-weight:bold"
+BAD_STYLE = "color:#b3261e;font-weight:bold"
+TABLE_ATTRS = 'border="1" cellspacing="0" cellpadding="4"'
 
 
-def _table(headers: list[str], rows: list[list[str]], css: str = "") -> str:
-    head = "".join(f"<th>{html.escape(h)}</th>" for h in headers)
-    body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
-    return f'<table class="{css}"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+def _table(headers: list[str], rows: list[list[str]], flat: bool = False) -> str:
+    """Таблица. flat=True (для PDF): плоская сетка в 1 пиксель — фон таблицы серый, ячейки
+    белые, между ними зазор. Обычный border=1 QTextDocument рисует «объёмной» рамкой."""
+    if flat:
+        head = "".join(f'<th bgcolor="#eeeeee">{html.escape(h)}</th>' for h in headers)
+        body = "".join("<tr>" + "".join(f'<td align="right" bgcolor="#ffffff">{c}</td>' for c in row)
+                       + "</tr>" for row in rows)
+        return (f'<table border="0" cellspacing="1" cellpadding="4" bgcolor="#999999">'
+                f"<tr>{head}</tr>{body}</table>")
+    head = "".join(f'<th bgcolor="#eeeeee">{html.escape(h)}</th>' for h in headers)
+    body = "".join("<tr>" + "".join(f'<td align="right">{cell}</td>' for cell in row) + "</tr>"
+                   for row in rows)
+    return f"<table {TABLE_ATTRS}><tr>{head}</tr>{body}</table>"
 
 
-def epure_svg(project: Project, displacements, component: str,
-              width: int = 900, height: int = 190) -> str:
-    """Эпюра компоненты вдоль всей конструкции (абсцисса — глобальная координата)."""
-    xs = node_coordinates(project)
-    total = xs[-1]
-    series = epure_series(project, displacements, component)
-    v_max = max((abs(v) for s in series for _, v in s), default=0.0) or 1.0
-    left, right, top, bottom = 70, 40, 34, 34
-    plot_w = width - left - right
-    base_y = top + (height - top - bottom) / 2
-    half = (height - top - bottom) / 2 - 6
+def resolve_report_target(path: str, selected_filter: str = "") -> tuple[str, str]:
+    """Формат отчёта и итоговое имя файла по введённому имени и выбранному фильтру диалога.
 
-    def px(x: float) -> float:
-        return left + x / total * plot_w
+    Расширение .pdf или .html/.htm в имени главнее фильтра; без расширения (или с другим)
+    формат берётся из фильтра, а расширение дописывается. Возвращает ("pdf"|"html", путь).
+    """
+    lower = path.lower()
+    if lower.endswith(".pdf"):
+        return "pdf", path
+    if lower.endswith((".html", ".htm")):
+        return "html", path
+    if "pdf" in selected_filter.lower():
+        return "pdf", path + ".pdf"
+    return "html", path + ".html"
 
-    def py(v: float) -> float:
-        return base_y - v / v_max * half
 
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-             f'viewBox="0 0 {width} {height}" font-family="sans-serif" font-size="12">',
-             f'<text x="8" y="18" font-weight="bold">{html.escape(COMPONENT_NAMES[component])}</text>',
-             f'<line x1="{left}" y1="{base_y:.1f}" x2="{left + plot_w}" y2="{base_y:.1f}" '
-             f'stroke="#555" stroke-width="1"/>']
-    for k, x in enumerate(xs, start=1):
-        parts.append(f'<line x1="{px(x):.1f}" y1="{top - 6}" x2="{px(x):.1f}" y2="{height - bottom + 6}" '
-                     f'stroke="#bbb" stroke-dasharray="3,3"/>')
-        parts.append(f'<text x="{px(x):.1f}" y="{height - 10}" text-anchor="middle">{k}</text>')
-    for points in series:
-        coords = [(px(points[0][0]), base_y)] + [(px(x), py(v)) for x, v in points] \
-                 + [(px(points[-1][0]), base_y)]
-        text = " ".join(f"{a:.1f},{b:.1f}" for a, b in coords)
-        parts.append(f'<polygon points="{text}" fill="{SVG_FILL}" fill-opacity="0.55" '
-                     f'stroke="{SVG_STROKE}" stroke-width="1.5"/>')
-        for x, v in (points[0], points[-1]):
-            if v != 0:
-                y = py(v) - 5 if v > 0 else py(v) + 14
-                anchor = "start" if x == points[0][0] else "end"
-                parts.append(f'<text x="{px(x):.1f}" y="{y:.1f}" text-anchor="{anchor}" '
-                             f'fill="#222">{_fmt(v)}</text>')
-    parts.append("</svg>")
-    return "".join(parts)
+SCREEN_STYLE = """
+body { font-family: sans-serif; max-width: 960px; margin: 24px auto; padding: 0 12px; color: #222; }
+h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid #ccc; }
+table { border-collapse: collapse; margin: 8px 0; }
+th, td { padding: 4px 10px; }
+"""
+# Для QTextDocument (PDF) убраны max-width и «margin: auto»: он трактует auto как реальный
+# отступ и сдвигает содержимое. Остальное (шрифт, заголовки, таблицы) — как в браузерной версии.
+PDF_STYLE = """
+body { font-family: sans-serif; color: #222; }
+h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid #ccc; }
+th, td { padding: 4px 10px; }
+"""
 
 
 def build_report_html(project: Project, results: Results, analysis: Analysis | None = None,
-                      project_name: str = "") -> str:
+                      project_name: str = "", figure_html: str | None = None,
+                      for_pdf: bool = False) -> str:
+    """HTML-текст отчёта. figure_html — чем заменить рисунок (для PDF это тег <img>);
+    по умолчанию рисунок вставляется как встроенный SVG. for_pdf — разметка для QTextDocument."""
     d = results.displacements
     if analysis is None:
         analysis = analyze(project, d, results.equilibrium_error)
+    if figure_html is None:
+        figure_html = build_figure_svg(project, d)
     xs = node_coordinates(project)
     title = project.title or project_name or "Расчёт стержневой системы"
 
@@ -94,50 +93,43 @@ def build_report_html(project: Project, results: Results, analysis: Analysis | N
         tightest = min(analysis.bars, key=lambda item: item.margin)
         verdict = (f"Условие прочности |σ| ≤ [σ] выполняется для всех стержней. Наименьший "
                    f"коэффициент запаса {_fmt(tightest.margin)} (стержень {tightest.bar}).")
-        verdict_class = "ok"
+        verdict_style = OK_STYLE
     else:
         verdict = ("Условие прочности |σ| ≤ [σ] НЕ выполняется для стержней: "
                    + ", ".join(str(n) for n in analysis.failing) + ".")
-        verdict_class = "bad"
+        verdict_style = BAD_STYLE
 
     balance_ok = analysis.equilibrium_error <= 1e-9
-    svgs = "\n".join(epure_svg(project, d, c) for c in COMPONENTS)
+    forces_html = _table(["Узел", "F"], forces, for_pdf) if forces else "<p>Узловых сил нет.</p>"
+    style = PDF_STYLE if for_pdf else SCREEN_STYLE
 
     return f"""<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
-<style>
-body {{ font-family: sans-serif; max-width: 960px; margin: 24px auto; padding: 0 12px; color: #222; }}
-h1 {{ font-size: 22px; }} h2 {{ font-size: 17px; margin-top: 28px; border-bottom: 1px solid #ccc; }}
-table {{ border-collapse: collapse; margin: 8px 0; }}
-th, td {{ border: 1px solid #bbb; padding: 4px 10px; text-align: right; }}
-th {{ background: #eee; }}
-.ok {{ color: #1d7a3a; font-weight: bold; }} .bad {{ color: #b3261e; font-weight: bold; }}
-.meta {{ color: #666; font-size: 13px; }}
-</style></head><body>
+<style>{style}</style></head><body>
 <h1>Отчёт по расчёту: {html.escape(title)}</h1>
-<p class="meta">Расчёт выполнен: {html.escape(results.created or "—")}. Положительное направление
+<p style="color:#666666">Расчёт выполнен: {html.escape(results.created or "—")}. Положительное направление
 сил, нагрузок и перемещений — вдоль оси вправо. Единицы измерения — те, в которых введены данные.</p>
 
+<h2>Расчётная схема и эпюры</h2>
+<p>{figure_html}</p>
+
 <h2>Исходные данные</h2>
-{_table(["Стержень", "L", "A", "E", "[σ]", "q"], bars_in)}
-{_table(["Узел", "F"], forces) if forces else "<p>Узловых сил нет.</p>"}
+{_table(["Стержень", "L", "A", "E", "[σ]", "q"], bars_in, for_pdf)}
+{forces_html}
 <p>Узлы с опорами: {supports}.</p>
 
 <h2>Результаты расчёта (процессор)</h2>
-{_table(["Узел", "x", "Δ — перемещение", "R — реакция опоры"], nodes)}
+{_table(["Узел", "x", "Δ — перемещение", "R — реакция опоры"], nodes, for_pdf)}
 <p>Проверка равновесия: относительная невязка {analysis.equilibrium_error:.2e} —
 {"выполнена" if balance_ok else "НЕ выполнена"}.</p>
 
 <h2>Продольные силы и напряжения (постпроцессор)</h2>
 {_table(["Стержень", "N в начале", "N в конце", "σ в начале", "σ в конце", "|σ|max", "[σ]",
-         "Запас [σ]/|σ|max", "Прочность"], bars_out)}
-<p class="{verdict_class}">{html.escape(verdict)}</p>
+         "Запас [σ]/|σ|max", "Прочность"], bars_out, for_pdf)}
+<p style="{verdict_style}">{html.escape(verdict)}</p>
 <p>Наибольшее по модулю напряжение |σ| = {_fmt(analysis.max_sigma)} (стержень
 {analysis.governing_bar}, x = {_fmt(analysis.max_sigma_x)}). Наибольшее по модулю перемещение
 |u| = {_fmt(analysis.max_u)} (стержень {analysis.max_u_bar}, x = {_fmt(analysis.max_u_x)}).</p>
-
-<h2>Эпюры</h2>
-{svgs}
 </body></html>
 """
 

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QMessageBox, QP
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import APP_NAME, APP_SUBTITLE
+from ..examples import EXAMPLES
 from .launcher_page import LauncherPage
 from .postprocessor_page import PostprocessorPage
 from .preprocessor_page import PreprocessorPage
@@ -47,7 +48,7 @@ class ShellWindow(QMainWindow):
         self.launcher.open_requested.connect(self.open_project)
         self.launcher.module_requested.connect(self.show_module)
         self.launcher.exit_requested.connect(self.close)
-        self.pre.session_changed.connect(self.refresh_statuses)
+        self.pre.session_changed.connect(self._on_project_changed)
         self.pre.message.connect(self._show_message)
         self.proc.calculated.connect(self.refresh_statuses)
         self.post.message.connect(self._show_message)
@@ -85,7 +86,15 @@ class ShellWindow(QMainWindow):
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&Файл")
         self._add_action(file_menu, "Новый проект", self.new_project, "Ctrl+N")
-        self._add_action(file_menu, "Загрузить пример", self.load_sample)
+        examples_menu = file_menu.addMenu("Примеры")
+        previous_group = None
+        for example in EXAMPLES:
+            group = example.key.split("_")[0]
+            if previous_group is not None and group != previous_group:
+                examples_menu.addSeparator()
+            previous_group = group
+            self._add_action(examples_menu, example.title,
+                             lambda key=example.key: self.open_example(key))
         file_menu.addSeparator()
         self._add_action(file_menu, "Открыть файл проекта…", self.open_project, "Ctrl+O")
         self.save_action = self._add_action(file_menu, "Сохранить файл проекта как…",
@@ -127,6 +136,11 @@ class ShellWindow(QMainWindow):
         self.save_action.setEnabled(on_pre)
         self.check_action.setEnabled(on_pre)
 
+    def _on_project_changed(self) -> None:
+        """Проект открыт, сохранён или создан заново: протокол процессора прежнего расчёта сбрасывается."""
+        self.proc.reset()
+        self.refresh_statuses()
+
     def refresh_statuses(self) -> None:
         proc_ok, proc_message = self.session.processor_status()
         post_ok, post_message = self.session.postprocessor_status()
@@ -158,9 +172,9 @@ class ShellWindow(QMainWindow):
         if self._on_pre_page():
             self.pre.new_project()
 
-    def load_sample(self) -> None:
+    def open_example(self, key: str) -> None:
         if self._on_pre_page():
-            self.pre.load_sample()
+            self.pre.open_example(key)
 
     def open_project(self) -> None:
         self.pre.open_project()

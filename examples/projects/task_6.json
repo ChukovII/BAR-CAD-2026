@@ -6,13 +6,13 @@
       "length": 2.0,
       "area": 2.0,
       "modulus": 1.0,
-      "allowable": 100.0
+      "allowable": 1.0
     },
     {
       "length": 4.0,
       "area": 1.0,
       "modulus": 1.0,
-      "allowable": 100.0
+      "allowable": 1.0
     }
   ],
   "supports": [

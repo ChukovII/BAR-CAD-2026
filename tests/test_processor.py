@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from barcad.core.model import Bar, Project
 from barcad.core.project_file import load_project
-from barcad.core.sample import sample_project
+from fixtures import sample_project
 from barcad.processor.results_file import (ResultsFileError, load_results, make_results,
                                            project_hash, results_path_for, save_results)
 from barcad.processor.solver import ProcessorError, assemble, solve
