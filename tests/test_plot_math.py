@@ -9,7 +9,8 @@ from barcad.core.project_file import load_project
 from barcad.postprocessor.fields import analyze
 from barcad.postprocessor.report import analysis_text
 from barcad.processor.solver import solve
-from barcad.core.plot_math import hatch_segments, marker_position, nice_ticks, split_by_sign
+from barcad.core.plot_math import (clamp_window, hatch_segments, nice_bounds, nice_ticks,
+                                   pan_range, split_by_sign, zoom_range)
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "examples", "projects")
 
@@ -95,25 +96,71 @@ class HatchTests(unittest.TestCase):
         self.assertAlmostEqual(heights[15.0], 90.0)
 
 
-class MarkerTests(unittest.TestCase):
-    def test_big_region_gets_marker_in_the_middle(self):
-        x, y = marker_position([(0.0, 60.0), (100.0, 60.0)], 100.0)
-        self.assertEqual((x, y), (50.0, 80.0))
+class NiceBoundsTests(unittest.TestCase):
+    def test_bounds_include_zero_and_end_on_ticks(self):
+        self.assertEqual(nice_bounds(0.0, 1.25), (0.0, 1.25))
+        lo, hi = nice_bounds(-0.75, 1.25)
+        self.assertLessEqual(lo, -0.75)
+        self.assertGreaterEqual(hi, 1.25)
+        self.assertIn(lo, nice_ticks(lo, hi))
+        self.assertIn(hi, nice_ticks(lo, hi))
 
-    def test_small_regions_get_none(self):
-        self.assertIsNone(marker_position([(0.0, 60.0), (20.0, 60.0)], 100.0))       # узкий
-        self.assertIsNone(marker_position([(0.0, 95.0), (100.0, 95.0)], 100.0))      # низкий
-        self.assertIsNone(marker_position([(0.0, 60.0)], 100.0))
+    def test_bounds_exceed_data_by_less_than_one_step(self):
+        for lo, hi in [(0.1, 7.3), (-3.2, 0.4), (-1e-5, 4e-5), (2.0, 90.0)]:
+            with self.subTest(lo=lo, hi=hi):
+                a, b = nice_bounds(lo, hi)
+                step = nice_ticks(a, b)[1] - nice_ticks(a, b)[0]
+                self.assertLess(b - max(hi, 0.0), step + 1e-12)
+                self.assertLess(min(lo, 0.0) - a, step + 1e-12)
+
+    def test_all_zero_data(self):
+        self.assertEqual(nice_bounds(0.0, 0.0), (-1.0, 1.0))
+
+
+class ZoomTests(unittest.TestCase):
+    def test_zoom_in_keeps_anchor_in_place(self):
+        lo, hi = zoom_range(0.0, 10.0, 4.0, 2.0, 0.0, 10.0, 20.0)
+        self.assertAlmostEqual(hi - lo, 5.0)
+        self.assertAlmostEqual((4.0 - lo) / (hi - lo), 0.4)      # якорь на том же месте окна
+
+    def test_zoom_out_is_limited_by_full_range(self):
+        self.assertEqual(zoom_range(2.0, 4.0, 3.0, 0.01, 0.0, 10.0, 20.0), (0.0, 10.0))
+
+    def test_zoom_in_is_limited_by_max_zoom(self):
+        lo, hi = 0.0, 10.0
+        for _ in range(200):
+            lo, hi = zoom_range(lo, hi, (lo + hi) / 2, 1.25, 0.0, 10.0, 20.0)
+        self.assertAlmostEqual(hi - lo, 10.0 / 20.0)             # не уже 1/20 полного диапазона
+
+    def test_window_stays_inside_full_range(self):
+        lo, hi = zoom_range(0.0, 10.0, 0.5, 4.0, 0.0, 10.0, 20.0)
+        self.assertGreaterEqual(lo, 0.0)
+        self.assertLessEqual(hi, 10.0)
+
+    def test_pan_is_clamped(self):
+        self.assertEqual(pan_range(2.0, 4.0, 100.0, 0.0, 10.0), (8.0, 10.0))
+        self.assertEqual(pan_range(2.0, 4.0, -100.0, 0.0, 10.0), (0.0, 2.0))
+        self.assertEqual(pan_range(2.0, 4.0, 1.5, 0.0, 10.0), (3.5, 5.5))
+
+    def test_clamp_window_wider_than_full(self):
+        self.assertEqual(clamp_window(-5.0, 20.0, 0.0, 10.0), (0.0, 10.0))
+
+    def test_degenerate_input_is_ignored(self):
+        self.assertEqual(zoom_range(1.0, 1.0, 1.0, 2.0, 0.0, 10.0, 20.0), (1.0, 1.0))
+        self.assertEqual(zoom_range(0.0, 10.0, 5.0, 0.0, 0.0, 10.0, 20.0), (0.0, 10.0))
 
 
 class AnalysisTextTests(unittest.TestCase):
-    def text(self, name):
+    def text(self, name, allowable=None):
         project = load_project(os.path.join(EXAMPLES, f"{name}.json"))
+        if allowable is not None:
+            for bar in project.bars:
+                bar.allowable = allowable
         result = solve(project)
         return analysis_text(analyze(project, result.displacements, result.equilibrium_error))
 
     def test_ok_case(self):
-        text = self.text("task_1")
+        text = self.text("task_1", allowable=100.0)
         self.assertIn("ВЫПОЛНЕНА для всех стержней", text)
         self.assertIn("Стержень 2: |σ|max = 6 ≤ [σ] = 100", text)
 

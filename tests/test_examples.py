@@ -61,6 +61,17 @@ class BuiltInExamplesTests(unittest.TestCase):
         self.assertEqual(len({e.title for e in EXAMPLES}), 12)
         self.assertTrue(all(e.title for e in EXAMPLES))
 
+    def test_titles_are_short_and_simple(self):
+        titles = [e.title for e in EXAMPLES]
+        self.assertEqual(titles[:5], [f"Простая задача {i}" for i in range(1, 6)])
+        self.assertEqual(titles[5:11], [f"Задача {i}" for i in range(1, 7)])
+        self.assertEqual(titles[11], "Контрольная работа (KR2)")
+
+    def test_examples_folder_is_temporary(self):
+        import tempfile
+        from barcad.examples import examples_dir
+        self.assertTrue(str(examples_dir()).startswith(tempfile.gettempdir()))
+
     def test_write_example_creates_a_valid_project_file(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:

@@ -13,7 +13,7 @@ from barcad.core.model import Bar, Project
 from barcad.core.project_file import load_project
 from fixtures import sample_project
 from barcad.processor.results_file import (ResultsFileError, load_results, make_results,
-                                           project_hash, results_path_for, save_results)
+                                           project_hash, save_results)
 from barcad.processor.solver import ProcessorError, assemble, solve
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "examples")
@@ -147,10 +147,6 @@ class ResultsFileTests(unittest.TestCase):
         self.assertNotEqual(project_hash(t), base)
         u = example("task_2"); u.distributed[1] = 1.0
         self.assertNotEqual(project_hash(u), base)
-
-    def test_results_path(self):
-        self.assertEqual(os.path.basename(results_path_for("/a/b/task.json")), "task.results.json")
-        self.assertEqual(os.path.basename(results_path_for("KR2.json")), "KR2.results.json")
 
     def test_broken_files(self):
         with tempfile.TemporaryDirectory() as d:

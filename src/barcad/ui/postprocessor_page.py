@@ -5,13 +5,13 @@ import os
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from ..core.calculator import node_coordinates
-from ..postprocessor.fields import (COMPONENT_NAMES, COMPONENTS, Analysis, analyze, component_range,
-                                    sample_bar, sample_bar_step, sections_at_global,
+from ..postprocessor.fields import (COMPONENT_NAMES, COMPONENTS, MIN_STEP, Analysis, analyze,
+                                    component_range, sample_bar, sample_bar_step, sections_at_global,
                                     values_at)
 from ..postprocessor.report import analysis_text, build_report_html, resolve_report_target
 from . import forms
@@ -22,7 +22,14 @@ from .paths import remember_dir, suggest_path
 from .widgets.epure_view import EpurePanel
 from .widgets.plot_view import PlotView
 from .widgets.result_tables import cell, format_result, read_only_table
+from .widgets.thin_splitter import ThinSplitter
 
+MIN_NODES_WIDTH = 260        # пределы сжатия блоков (чтобы таблицы и графики не превращались в щель)
+MIN_BARS_WIDTH = 420
+MIN_STEP_TABLE_WIDTH = 330
+MIN_STEP_PLOT_SIZE = (340, 220)
+STACK_TEXT = "Таблицы друг под другом"
+SIDE_TEXT = "Таблицы рядом"
 COLOR_BAD = QColor(205, 60, 60)
 COLOR_OK = QColor(45, 150, 75)
 SYMBOLS = {"N": "N", "sigma": "σ", "u": "u"}
@@ -36,6 +43,7 @@ class PostprocessorPage(QWidget):
         self.session = session
         self._analysis: Analysis | None = None
         self._ranges: dict[str, tuple[float, float]] = {}
+        self._section_found: list = []
 
         self.info = QLabel()
         self.info.setWordWrap(True)
@@ -76,24 +84,63 @@ class PostprocessorPage(QWidget):
              "Коэффициент запаса прочности n = [σ]/|σ|max: во сколько раз напряжение может "
              "вырасти до допускаемого. n ≥ 1 — прочность обеспечена, n < 1 — нет",
              "Условие прочности |σ|max ≤ [σ]"])
-        splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.addWidget(self.nodes_table)
-        splitter.addWidget(self.bars_table)
+        for table in (self.nodes_table, self.bars_table):      # заголовки целиком, лишнее — прокрутка
+            table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            table.horizontalHeader().setStretchLastSection(True)
+        self.nodes_table.setMinimumWidth(MIN_NODES_WIDTH)
+        self.bars_table.setMinimumWidth(MIN_BARS_WIDTH)
+
+        # узлы и стержни рядом; для очень больших систем кнопка ставит их друг под другом
+        self.tables_split = ThinSplitter(Qt.Orientation.Horizontal)
+        self.tables_split.addWidget(self.nodes_table)
+        self.tables_split.addWidget(self.bars_table)
+        self.tables_split.setStretchFactor(0, 2)
+        self.tables_split.setStretchFactor(1, 5)
+        self.tables_split.setSizes([380, 900])
+        self.layout_button = QPushButton(STACK_TEXT)
+        self.layout_button.setCheckable(True)
+        self.layout_button.toggled.connect(self._toggle_tables_layout)
+        top_bar = QHBoxLayout()
+        top_bar.addWidget(self.layout_button)
+        top_bar.addStretch(1)
+        top = QWidget()
+        top_layout = QVBoxLayout(top)
+        top_layout.setContentsMargins(0, 0, 0, 0)
+        top_layout.addLayout(top_bar)
+        top_layout.addWidget(self.tables_split, 1)
+
+        splitter = ThinSplitter(Qt.Orientation.Vertical)
+        splitter.addWidget(top)
         splitter.addWidget(self._build_step_block())
-        splitter.setStretchFactor(0, 2)
-        splitter.setStretchFactor(1, 2)
-        splitter.setStretchFactor(2, 2)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 3)
         return splitter
 
+    def _toggle_tables_layout(self, stacked: bool) -> None:
+        """Таблицы узлов и стержней: рядом (по умолчанию) или одна под другой на всю ширину."""
+        self.layout_button.setText(SIDE_TEXT if stacked else STACK_TEXT)
+        self.nodes_table.setMinimumWidth(0 if stacked else MIN_NODES_WIDTH)
+        self.bars_table.setMinimumWidth(0 if stacked else MIN_BARS_WIDTH)
+        if stacked:
+            self.tables_split.setOrientation(Qt.Orientation.Vertical)
+            self.tables_split.setSizes([1, 1])
+        else:
+            self.tables_split.setOrientation(Qt.Orientation.Horizontal)
+            self.tables_split.setSizes([380, 900])
+
     def _build_step_block(self) -> QWidget:
-        """Таблица N, σ, u с заданным шагом по длине стержня (не только в начале и в конце)."""
+        """Просмотр N, σ, u с заданным шагом: таблица и график с пометками сечений."""
         self.step_edit = QLineEdit()
-        self.step_edit.setPlaceholderText("например, 0.5")
-        self.step_edit.setMaximumWidth(120)
+        self.step_edit.setPlaceholderText(f"например, 0.5 (не меньше {MIN_STEP:g})")
+        self.step_edit.setMaximumWidth(190)
         self.step_edit.returnPressed.connect(self._show_step)
         self.step_bar_combo = QComboBox()
+        self.step_component_combo = QComboBox()
+        self.step_component_combo.addItems(list(COMPONENT_NAMES.values()))
         step_button = QPushButton("Показать")
         step_button.clicked.connect(lambda checked=False: self._show_step())
+        self.step_bar_combo.currentIndexChanged.connect(lambda _i: self._show_step())
+        self.step_component_combo.currentIndexChanged.connect(lambda _i: self._show_step())
         self.step_note = QLabel()
         self.step_note.setWordWrap(True)
         self.step_table = read_only_table(
@@ -101,20 +148,32 @@ class PostprocessorPage(QWidget):
             ["", "Расстояние от начала стержня", "Координата сечения вдоль всей конструкции",
              "Продольная сила (+ растяжение, − сжатие)", "Нормальное напряжение σ = N/A",
              "Перемещение сечения"])
+        self.step_table.setMinimumWidth(MIN_STEP_TABLE_WIDTH)
+        self.step_plot = PlotView()
+        self.step_plot.setMinimumSize(*MIN_STEP_PLOT_SIZE)
 
         controls = QHBoxLayout()
-        controls.addWidget(QLabel("Просмотр с шагом по длине стержня:"))
+        controls.addWidget(QLabel("Шаг по длине стержня:"))
         controls.addWidget(self.step_edit)
         controls.addWidget(QLabel("Стержень:"))
         controls.addWidget(self.step_bar_combo)
+        controls.addWidget(QLabel("График:"))
+        controls.addWidget(self.step_component_combo)
         controls.addWidget(step_button)
         controls.addWidget(self.step_note, 1)
+
+        split = ThinSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(self.step_table)
+        split.addWidget(self.step_plot)
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 3)
+        split.setSizes([480, 720])
 
         block = QWidget()
         layout = QVBoxLayout(block)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(controls)
-        layout.addWidget(self.step_table, 1)
+        layout.addWidget(split, 1)
         return block
 
     def _build_graphs_tab(self) -> QWidget:
@@ -166,13 +225,32 @@ class PostprocessorPage(QWidget):
         self.section_note = QLabel()
         self.section_note.setWordWrap(True)
         self.section_table = read_only_table(["Стержень", "x локальная", "X глобальная", "N", "σ", "u"])
+        self.section_table.setMinimumWidth(MIN_STEP_TABLE_WIDTH)
+        self.section_component_combo = QComboBox()
+        self.section_component_combo.addItems(list(COMPONENT_NAMES.values()))
+        self.section_component_combo.currentIndexChanged.connect(
+            lambda _i: self._update_section_plot(self._section_found))
+        self.section_plot = PlotView()
+        self.section_plot.setMinimumSize(*MIN_STEP_PLOT_SIZE)
+        row_plot = QHBoxLayout()
+        row_plot.addWidget(QLabel("График по длине конструкции:"))
+        row_plot.addWidget(self.section_component_combo)
+        row_plot.addStretch(1)
+
+        split = ThinSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(self.section_table)
+        split.addWidget(self.section_plot)
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 3)
+        split.setSizes([480, 720])
 
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addLayout(row_global)
         layout.addLayout(row_local)
+        layout.addLayout(row_plot)
         layout.addWidget(self.section_note)
-        layout.addWidget(self.section_table, 1)
+        layout.addWidget(split, 1)
         return tab
 
     # --- обновление ---------------------------------------------------------------
@@ -225,6 +303,7 @@ class PostprocessorPage(QWidget):
         self.analysis_view.setPlainText(analysis_text(self._analysis))
         self.section_table.setRowCount(0)
         self.section_note.setText("")
+        self._update_section_plot([])
         self._show_step()               # если шаг уже введён — пересчитать таблицу по новым результатам
 
     def _update_plot(self) -> None:
@@ -240,7 +319,25 @@ class PostprocessorPage(QWidget):
                              y_range=self._ranges.get(component))
 
     # --- сечение ------------------------------------------------------------------
+    def _update_section_plot(self, found) -> None:
+        """График выбранной компоненты по всей конструкции; найденные сечения помечены точками."""
+        project, results = self.session.project, self.session.results
+        self._section_found = list(found)
+        if project is None or results is None:
+            return
+        component = COMPONENTS[self.section_component_combo.currentIndex()]
+        curve = []
+        for bar_no in range(1, project.n_bars + 1):
+            curve.extend((v.x_global, v.component(component))
+                         for v in sample_bar(project, results.displacements, bar_no, 61))
+        self.section_plot.set_series(curve, f"{COMPONENT_NAMES[component]} по длине конструкции",
+                                     "X — глобальная координата", SYMBOLS[component],
+                                     y_range=self._ranges.get(component))
+        self.section_plot.set_overlay([(v.x_global, v.component(component)) for v in found],
+                                      node_coordinates(project))
+
     def _fill_sections(self, found, note: str = "") -> None:
+        self._update_section_plot(found)
         self.section_note.setText(note)
         self.section_table.setRowCount(len(found))
         for row, s in enumerate(found):
@@ -250,6 +347,7 @@ class PostprocessorPage(QWidget):
                 self.section_table.setItem(row, col, cell(text))
 
     def _section_error(self, text: str) -> None:
+        self._update_section_plot([])
         self.section_table.setRowCount(0)
         self.section_note.setText(text)
 
@@ -289,6 +387,8 @@ class PostprocessorPage(QWidget):
     # --- таблица с шагом ------------------------------------------------------------
     def _step_message(self, text: str) -> None:
         self.step_table.setRowCount(0)
+        self.step_plot.set_series([])
+        self.step_plot.set_overlay()
         self.step_note.setText(text)
 
     def _show_step(self) -> None:
@@ -304,7 +404,8 @@ class PostprocessorPage(QWidget):
             self._step_message("Шаг должен быть положительным числом.")
             return
         index = self.step_bar_combo.currentIndex()
-        bars = range(1, project.n_bars + 1) if index <= 0 else [index]
+        whole = index <= 0                                  # «Все стержни»: общая координата X
+        bars = range(1, project.n_bars + 1) if whole else [index]
         found = []
         try:
             for bar_no in bars:
@@ -312,14 +413,35 @@ class PostprocessorPage(QWidget):
         except ValueError as exc:
             self._step_message(str(exc))
             return
-        self._step_message(f"Сечений: {len(found)}. Конец каждого стержня включён, даже если шаг "
-                           f"не делит длину нацело.")
+        self._step_message("")
+        self.step_note.setText(f"Сечений: {len(found)}. Конец каждого стержня включён, даже если шаг "
+                               f"не делит длину нацело.")
         self.step_table.setRowCount(len(found))
         for row, v in enumerate(found):
             texts = [str(v.bar), format_result(v.x_local), format_result(v.x_global),
                      format_result(v.n), format_result(v.sigma), format_result(v.u)]
             for col, value in enumerate(texts):
                 self.step_table.setItem(row, col, cell(value))
+
+        # график: настоящая кривая и оранжевые точки в сечениях с заданным шагом
+        component = COMPONENTS[max(self.step_component_combo.currentIndex(), 0)]
+
+        def x_of(v):
+            return v.x_global if whole else v.x_local
+
+        curve = []
+        for bar_no in bars:
+            curve.extend((x_of(v), v.component(component))
+                         for v in sample_bar(project, results.displacements, bar_no, 101))
+        if whole:
+            guides, x_label = node_coordinates(project), "X — глобальная координата"
+            title = f"{COMPONENT_NAMES[component]}, шаг {text}"
+        else:
+            guides, x_label = [0.0, project.bars[index - 1].length], "x — локальная координата стержня"
+            title = f"{COMPONENT_NAMES[component]}, стержень {index}, шаг {text}"
+        self.step_plot.set_series(curve, title, x_label, SYMBOLS[component],
+                                  y_range=self._ranges.get(component))
+        self.step_plot.set_overlay([(x_of(v), v.component(component)) for v in found], guides)
 
     # --- отчёт --------------------------------------------------------------------
     def save_report(self) -> None:

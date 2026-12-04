@@ -13,7 +13,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from barcad.core.model import Bar, Project
 from barcad.core.project_file import load_project
 from barcad.postprocessor.fields import (analyze, component_range, epure_series, sample_bar,
-                                         sections_at_global, values_at)
+                                         sample_bar_step, sections_at_global, values_at, MIN_STEP,
+                                         MAX_STEP_POINTS, min_step_for)
 from barcad.postprocessor.figure import build_figure_svg
 from barcad.postprocessor.report import build_report_html
 from barcad.processor.results_file import make_results
@@ -148,7 +149,9 @@ class EpureTests(unittest.TestCase):
 
 class AnalysisTests(unittest.TestCase):
     def test_strength_ok_and_margin(self):
-        project, result = solved("task_1")                    # σ = 4 и 6, [σ] = 100
+        project, result = solved("task_1")                    # σ = 4 и 6
+        for bar in project.bars:                              # в примерах [σ] = 1, здесь нужен запас
+            bar.allowable = 100.0
         a = analyze(project, result.displacements, result.equilibrium_error)
         self.assertTrue(a.all_ok)
         self.assertEqual(a.failing, [])
@@ -289,7 +292,7 @@ if __name__ == "__main__":
 
 
 class PdfReportHtmlTest(unittest.TestCase):
-    """Разметка для PDF: без max-width/«margin: auto», таблицы на всю ширину без переносов."""
+    """Разметка для PDF: без max-width и «margin: auto»."""
 
     def test_pdf_markup_has_no_auto_margins(self):
         from fixtures import sample_project
@@ -298,5 +301,56 @@ class PdfReportHtmlTest(unittest.TestCase):
         pdf = build_report_html(project, results, for_pdf=True)
         self.assertNotIn("max-width", pdf)
         self.assertNotIn("auto", pdf)
-        self.assertIn('width="100%"', pdf)
         self.assertIn("max-width", build_report_html(project, results))   # HTML для браузера прежний
+
+
+class SampleBarStepTest(unittest.TestCase):
+    """Таблица значений с заданным шагом по длине стержня."""
+
+    def setUp(self):
+        from fixtures import sample_project
+        self.project = sample_project()
+        self.d = solve(self.project).displacements
+        self.length = self.project.bars[0].length
+
+    def test_exact_division_includes_both_ends(self):
+        pts = sample_bar_step(self.project, self.d, 1, self.length / 4)
+        self.assertEqual(len(pts), 5)
+        self.assertAlmostEqual(pts[0].x_local, 0.0)
+        self.assertAlmostEqual(pts[-1].x_local, self.length)
+
+    def test_step_not_dividing_length_adds_end(self):
+        pts = sample_bar_step(self.project, self.d, 1, self.length * 0.4)
+        self.assertEqual([round(p.x_local / self.length, 6) for p in pts], [0.0, 0.4, 0.8, 1.0])
+
+    def test_step_larger_than_length_gives_two_points(self):
+        pts = sample_bar_step(self.project, self.d, 1, self.length * 10)
+        self.assertEqual(len(pts), 2)
+
+    def test_values_match_values_at(self):
+        for p in sample_bar_step(self.project, self.d, 1, self.length / 3):
+            ref = values_at(self.project, self.d, 1, p.x_local)
+            self.assertAlmostEqual(p.n, ref.n)
+            self.assertAlmostEqual(p.u, ref.u)
+
+    def test_bad_step_and_too_many_points(self):
+        for bad in (0, -1, float("inf")):
+            with self.assertRaises(ValueError):
+                sample_bar_step(self.project, self.d, 1, bad)
+        with self.assertRaises(ValueError):
+            sample_bar_step(self.project, self.d, 1, self.length / 1e6)
+
+    def test_minimum_step_is_enforced(self):
+        self.assertEqual(len(sample_bar_step(self.project, self.d, 1, MIN_STEP)), 21)   # L = 1
+        with self.assertRaises(ValueError):
+            sample_bar_step(self.project, self.d, 1, 0.01)
+
+    def test_point_cap_per_bar(self):
+        long_project = Project(bars=[Bar(1000.0, 1e-4, 2e11, 1.6e8)], supports={1}, forces={2: 1.0})
+        d = solve(long_project).displacements
+        with self.assertRaises(ValueError):
+            sample_bar_step(long_project, d, 1, 0.5)             # было бы 2001 точка
+        self.assertLessEqual(len(sample_bar_step(long_project, d, 1, min_step_for(1000.0))),
+                             MAX_STEP_POINTS)
+        with self.assertRaises(ValueError):
+            sample_bar_step(self.project, self.d, 99, 1.0)

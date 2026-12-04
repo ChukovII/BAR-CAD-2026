@@ -67,14 +67,21 @@ def sample_bar(project: Project, displacements, bar_no: int, points: int = 51) -
             for i in range(points)]
 
 
-MAX_STEP_POINTS = 2000      # не больше точек на один стержень при просмотре с заданным шагом
+MIN_STEP = 0.05             # самый мелкий шаг просмотра: 0.01 и меньше не нужны и засоряют таблицу
+MAX_STEP_POINTS = 200       # не больше точек на один стержень при просмотре с заданным шагом
+
+
+def min_step_for(length: float) -> float:
+    """Наименьший допустимый шаг для стержня данной длины."""
+    return max(MIN_STEP, length / (MAX_STEP_POINTS - 2))
 
 
 def sample_bar_step(project: Project, displacements, bar_no: int, step: float) -> list[SectionValues]:
     """Значения в сечениях стержня с постоянным шагом step от его начала.
 
     Точки: x = 0, step, 2·step, … ; конец стержня (x = L) включается всегда, даже если шаг на
-    длину не делится нацело (тогда последний интервал короче).
+    длину не делится нацело (тогда последний интервал короче). Шаг не меньше MIN_STEP и не
+    такой, чтобы на стержне вышло больше MAX_STEP_POINTS точек.
     """
     if not step > 0 or math.isinf(step):
         raise ValueError("Шаг должен быть положительным числом.")
@@ -82,10 +89,13 @@ def sample_bar_step(project: Project, displacements, bar_no: int, step: float) -
     if not 1 <= bar_no <= project.n_bars:
         raise ValueError(f"Нет стержня {bar_no} (стержней: {project.n_bars}).")
     length = project.bars[bar_no - 1].length
+    smallest = min_step_for(length)
+    if step < smallest * (1 - 1e-9):
+        if smallest > MIN_STEP:
+            raise ValueError(f"Шаг слишком мелкий: для стержня {bar_no} (L = {length:g}) он не меньше "
+                             f"{smallest:.3g}, иначе точек больше {MAX_STEP_POINTS}.")
+        raise ValueError(f"Шаг слишком мелкий: наименьший допустимый шаг {MIN_STEP:g}.")
     count = int(length / step * (1 + 1e-12) + 1e-9)       # сколько целых шагов укладывается
-    if count + 2 > MAX_STEP_POINTS:
-        raise ValueError(f"Слишком мелкий шаг: на стержне {bar_no} получилось бы больше "
-                         f"{MAX_STEP_POINTS} точек. Увеличьте шаг.")
     xs = [min(i * step, length) for i in range(count + 1)]
     if length - xs[-1] > 1e-9 * length:                   # остаток до конца стержня
         xs.append(length)

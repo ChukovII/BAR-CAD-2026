@@ -15,7 +15,7 @@ from pathlib import Path
 from .core.model import Bar, Project
 from .core.project_file import save_project
 
-SIGMA = 1.0   # допускаемое напряжение: с запасом, чтобы не мешать задачам
+SIGMA = 1.0     # допускаемое напряжение: по указанию преподавателя во всех задачах [σ] = 1
 
 
 @dataclass(frozen=True)

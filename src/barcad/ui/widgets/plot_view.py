@@ -17,6 +17,7 @@ from ..forms import format_number
 POS_COLOR = QColor(47, 95, 168)
 NEG_COLOR = QColor(176, 48, 48)
 NEUTRAL_COLOR = QColor(119, 119, 119)
+MARK_COLOR = QColor(235, 150, 30)     # пометки сечений (просмотр с шагом, сечение)
 MAX_ZOOM = 20.0               # во сколько раз можно приблизить график (предел масштаба)
 WHEEL_STEP = 1.25             # изменение масштаба за один «щелчок» колеса
 HATCH_SPACING = 5.0
@@ -28,6 +29,8 @@ class PlotView(QWidget):
         super().__init__(parent)
         self.setMinimumSize(420, 300)
         self._points: list[tuple[float, float]] = []
+        self._marks: list[tuple[float, float]] = []    # помеченные точки кривой
+        self._guides: list[float] = []                 # вертикальные пунктиры (границы стержней)
         self._title = ""
         self._x_label = ""
         self._y_label = ""
@@ -52,6 +55,12 @@ class PlotView(QWidget):
             y_lo, y_hi = nice_bounds(min(lo, min(ys)), max(hi, max(ys)))
             self._full = (x_lo, x_hi, y_lo, y_hi)
         self.reset_view()
+
+    def set_overlay(self, marks=(), guides=()) -> None:
+        """Пометки на графике: marks — точки (x, y), guides — x вертикальных пунктирных линий."""
+        self._marks = list(marks)
+        self._guides = list(guides)
+        self.update()
 
     def reset_view(self) -> None:
         self._view = list(self._full)
@@ -170,7 +179,27 @@ class PlotView(QWidget):
             p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in run_px]))
         p.restore()
 
+        p.save()
+        p.setClipRect(rect)
+        guide = QColor(fg)
+        guide.setAlpha(110)
+        pen = QPen(guide, 1)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        p.setPen(pen)
+        for x in self._guides:
+            p.drawLine(QPointF(px(x), rect.top()), QPointF(px(x), rect.bottom()))
+        p.restore()
+
+        p.save()
+        p.setClipRect(rect.adjusted(-8, -8, 8, 8))           # маркеры у края рамки не обрезаются
         p.setPen(QPen(fg, 1.2))
+        p.setBrush(MARK_COLOR)
+        for x, y in self._marks:
+            p.drawEllipse(QPointF(px(x), py(y)), 4.5, 4.5)
+        p.restore()
+
+        p.setPen(QPen(fg, 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(rect)
         for t in x_ticks:
             p.drawLine(QPointF(px(t), rect.bottom()), QPointF(px(t), rect.bottom() + 4))

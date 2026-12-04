@@ -1,4 +1,4 @@
-"""Тесты сессии: доступ к модулям, расчёт, устаревание результатов."""
+"""Тесты сессии: доступ к модулям, расчёт, устаревание и файлы результатов."""
 import os
 import sys
 import tempfile
@@ -6,10 +6,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from barcad.core.model import Bar, Project
-from barcad.core.project_file import save_project
 from fixtures import sample_project
-from barcad.processor.results_file import results_path_for
+from barcad.core.model import Bar, Project
+from barcad.processor.results_file import ResultsFileError, load_results
 from barcad.processor.solver import ProcessorError
 from barcad.ui.session import Session
 
@@ -25,9 +24,7 @@ class SessionTests(unittest.TestCase):
 
     def opened(self, project=None) -> Session:
         s = Session()
-        project = project or sample_project()
-        save_project(project, self.path)
-        s.set_project(project, self.path)
+        s.set_project(project or sample_project(), self.path)
         return s
 
     def test_without_project_nothing_is_available(self):
@@ -51,7 +48,6 @@ class SessionTests(unittest.TestCase):
         with self.assertRaises(ProcessorError):
             s.calculate()
         self.assertIsNone(s.results)
-        self.assertFalse(os.path.exists(results_path_for(self.path)))
 
     def test_valid_project_opens_processor_but_not_postprocessor(self):
         s = self.opened()
@@ -63,68 +59,94 @@ class SessionTests(unittest.TestCase):
 
     def test_warnings_do_not_block_processor(self):
         p = Project(bars=[Bar(1, 1, 1, 1)], supports={1}, forces={1: 5.0}, distributed={1: 1.0})
-        s = self.opened(p)                      # сила на опоре: только предупреждение
-        ok, message = s.processor_status()
+        ok, message = self.opened(p).processor_status()      # сила на опоре: только предупреждение
         self.assertTrue(ok)
         self.assertIn("Предупреждений: 1", message)
 
-    def test_calculation_saves_results_and_opens_postprocessor(self):
+    def test_calculation_keeps_results_in_memory_and_writes_nothing(self):
         s = self.opened()
         results = s.calculate()
-        self.assertTrue(os.path.exists(results_path_for(self.path)))
         self.assertEqual(len(results.displacements), 4)
         self.assertTrue(s.postprocessor_status()[0])
+        self.assertEqual(os.listdir(self.dir), [])            # никаких файлов без команды пользователя
 
-    def test_results_are_found_when_project_is_reopened(self):
-        self.opened().calculate()
-        again = Session()
-        again.set_project(sample_project(), self.path)
-        self.assertTrue(again.postprocessor_status()[0])
+    def test_saving_project_with_same_data_keeps_results(self):
+        s = self.opened()
+        s.calculate()
+        renamed = sample_project()
+        renamed.title = "другое название"                      # название на расчёт не влияет
+        s.save_project(renamed, self.path)
+        self.assertTrue(s.postprocessor_status()[0])
+        self.assertFalse(s.stale_results)
 
-    def test_changed_project_makes_results_stale(self):
-        self.opened().calculate()
+    def test_saving_changed_project_makes_results_stale(self):
+        s = self.opened()
+        s.calculate()
         changed = sample_project()
         changed.forces[4] = 12345.0
-        again = Session()
-        again.set_project(changed, self.path)
-        ok, message = again.postprocessor_status()
+        s.save_project(changed, self.path)
+        ok, message = s.postprocessor_status()
         self.assertFalse(ok)
         self.assertIn("устарели", message)
-        self.assertTrue(again.stale_results)
-        again.calculate()                              # после нового расчёта всё снова актуально
-        self.assertTrue(again.postprocessor_status()[0])
-        self.assertFalse(again.stale_results)
-
-    def test_title_change_keeps_results_valid(self):
-        self.opened().calculate()
-        renamed = sample_project()
-        renamed.title = "новое название"
-        again = Session()
-        again.set_project(renamed, self.path)
-        self.assertTrue(again.postprocessor_status()[0])
-
-    def test_corrupted_results_file_is_ignored(self):
-        with open(results_path_for(self.path), "w", encoding="utf-8") as f:
-            f.write("мусор")
-        s = self.opened()
-        self.assertIsNone(s.results)
+        self.assertTrue(s.stale_results)
+        s.calculate()                                          # после нового расчёта всё актуально
+        self.assertTrue(s.postprocessor_status()[0])
         self.assertFalse(s.stale_results)
-        self.assertIn("Нет результатов", s.postprocessor_status()[1])
 
-    def test_clear_resets_everything(self):
+    def test_opening_another_project_drops_results_without_stale_message(self):
         s = self.opened()
+        s.calculate()
+        other = Project(bars=[Bar(1, 1, 1, 1)], supports={1}, forces={2: 1.0})
+        s.set_project(other, os.path.join(self.dir, "other.json"))
+        ok, message = s.postprocessor_status()
+        self.assertFalse(ok)
+        self.assertIn("Нет результатов", message)
+        self.assertFalse(s.stale_results)
+
+    def test_save_and_load_results_file(self):
+        s = self.opened()
+        s.calculate()
+        target = os.path.join(self.dir, "где-то", "res.json")
+        os.makedirs(os.path.dirname(target))
+        s.save_results(target)
+        self.assertEqual(load_results(target), s.results)
+        again = self.opened()                                  # новая сессия того же проекта
+        self.assertFalse(again.postprocessor_status()[0])
+        again.load_results_file(target)
+        self.assertTrue(again.postprocessor_status()[0])
+        self.assertEqual(again.results.displacements, s.results.displacements)
+
+    def test_results_of_another_project_are_rejected(self):
+        s = self.opened()
+        s.calculate()
+        target = os.path.join(self.dir, "res.json")
+        s.save_results(target)
+        other = self.opened(Project(bars=[Bar(2, 1, 1, 1)], supports={1}, forces={2: 1.0}))
+        with self.assertRaises(ResultsFileError):
+            other.load_results_file(target)
+        self.assertIsNone(other.results)
+
+    def test_results_file_errors(self):
+        s = Session()
+        with self.assertRaises(ResultsFileError):
+            s.load_results_file(os.path.join(self.dir, "res.json"))      # нет проекта
+        s = self.opened()
+        with self.assertRaises(ProcessorError):
+            s.save_results(os.path.join(self.dir, "res.json"))           # нечего сохранять
+        broken = os.path.join(self.dir, "broken.json")
+        with open(broken, "w", encoding="utf-8") as f:
+            f.write("мусор")
+        with self.assertRaises(ResultsFileError):
+            s.load_results_file(broken)
+
+    def test_clear_resets_everything_but_remembers_last_folder(self):
+        s = self.opened()
+        s.last_dir = self.dir
         s.calculate()
         s.clear()
         self.assertFalse(s.processor_status()[0])
         self.assertFalse(s.postprocessor_status()[0])
-        self.assertIsNone(s.results_path)
-
-    def test_failed_save_keeps_results_in_memory(self):
-        s = Session()
-        s.set_project(sample_project(), os.path.join(self.dir, "нет_такой_папки", "task.json"))
-        with self.assertRaises(OSError):
-            s.calculate()
-        self.assertIsNotNone(s.results)
+        self.assertEqual(s.last_dir, self.dir)
 
     def test_session_keeps_its_own_copy_of_the_project(self):
         project = sample_project()

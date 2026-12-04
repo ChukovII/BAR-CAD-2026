@@ -4,8 +4,8 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QFileDialog, QFrame, QGroupBox, QHBoxLayout, QLabel, QMessageBox,
-                               QPushButton, QSplitter, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from ..core.calculator import node_coordinates
 from ..processor.results_file import Results, ResultsFileError
@@ -14,6 +14,7 @@ from .paths import remember_dir, start_dir, suggest_path
 from .session import Session
 from .widgets.displacement_view import DisplacementView
 from .widgets.matrix_view import EquationView
+from .widgets.thin_splitter import ThinSplitter
 from .widgets.result_tables import cell, format_result, read_only_table
 
 BALANCE_TOLERANCE = 1e-9
@@ -30,11 +31,14 @@ def deltas_line(displacements) -> str:
                        for i, v in enumerate(displacements))
 
 
+MIN_TABLE_WIDTH = 420          # меньше таблица узлов не сжимается
+MIN_EQUATION_WIDTH = 300       # меньше блок системы уравнений не сжимается (уточняется по размеру матрицы)
+MAX_EQUATION_MIN = 760         # но для очень большой матрицы предел не превышает этого, дальше — прокрутка
+
 PAGE_STYLE = """
 QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 16px; }
 QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; }
 QGroupBox#graphBox { border: 2px solid #46546b; background-color: rgba(70, 84, 107, 28); }
-QFrame#separator { background-color: #46546b; }
 """
 
 
@@ -81,6 +85,9 @@ class ProcessorPage(QWidget):
              "Узловая сила плюс половины погонных нагрузок соседних стержней",
              "Сила, с которой опора действует на конструкцию"])
         self.nodes_table.verticalHeader().setVisible(False)
+        header_view = self.nodes_table.horizontalHeader()      # заголовки целиком, лишнее — прокрутка
+        header_view.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header_view.setStretchLastSection(True)
         self.delta_text = QLabel()
         self.delta_text.setWordWrap(True)
         self.delta_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -94,33 +101,29 @@ class ProcessorPage(QWidget):
         left_layout.addWidget(self.delta_text)
 
         self.equation = EquationView()
-        equation_box = _group("Система уравнений [A]·{Δ} = {b}", self.equation)
-        equation_box.setToolTip(EXTRA_NOTE)
-        separator = QFrame()                  # тонкая вертикальная линия между блоками
-        separator.setObjectName("separator")
-        separator.setFixedWidth(1)
-        top = QWidget()
-        top_layout = QHBoxLayout(top)
-        top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.setSpacing(10)
-        top_layout.addWidget(_group("Результаты по узлам", left), 3)
-        top_layout.addWidget(separator)
-        top_layout.addWidget(equation_box, 4)
+        self.equation_box = _group("Система уравнений [A]·{Δ} = {b}", self.equation)
+        self.equation_box.setToolTip(EXTRA_NOTE)
+        self.equation_box.setMinimumWidth(MIN_EQUATION_WIDTH)
+        results_box = _group("Результаты по узлам", left)
+        results_box.setMinimumWidth(MIN_TABLE_WIDTH)
+        top = ThinSplitter(Qt.Orientation.Horizontal)     # границу можно двигать влево-вправо
+        top.addWidget(results_box)
+        top.addWidget(self.equation_box)
+        top.setStretchFactor(0, 3)
+        top.setStretchFactor(1, 4)
+        top.setSizes([520, 700])
 
         # блок 2: график перемещений в отдельном блоке с тёмной рамкой
         self.displacement_view = DisplacementView()
-        self.displacement_view.setMinimumHeight(200)
         graph_box = _group("График перемещений", self.displacement_view, "graphBox")
         graph_box.setToolTip("Границу между верхним блоком и графиком можно перетащить мышью: "
-                             "так меняется высота графика.")
+                             "так меняется высота графика (ниже минимума он не сжимается).")
 
-        main = QSplitter(Qt.Orientation.Vertical)
-        main.setHandleWidth(10)
+        main = ThinSplitter(Qt.Orientation.Vertical)
         main.addWidget(top)
         main.addWidget(graph_box)
         main.setStretchFactor(0, 3)
         main.setStretchFactor(1, 2)
-        main.setChildrenCollapsible(False)
         self.setStyleSheet(PAGE_STYLE)
 
         self.balance_label = QLabel()
@@ -166,6 +169,7 @@ class ProcessorPage(QWidget):
         self.nodes_table.setRowCount(0)
         self.delta_text.setText("")
         self.equation.clear()
+        self.equation_box.setMinimumWidth(MIN_EQUATION_WIDTH)
         self.displacement_view.set_data(None, [])
 
     def _show_results(self, results: Results) -> None:
@@ -187,6 +191,8 @@ class ProcessorPage(QWidget):
         self.delta_text.setText(deltas_line(results.displacements))
         self.displacement_view.set_data(project, results.displacements)
         self.equation.set_data(results.matrix, results.rhs, format_result)
+        # предел сжатия: матрица всегда видна целиком (для огромных систем — не больше MAX_EQUATION_MIN)
+        self.equation_box.setMinimumWidth(min(self.equation.required_width() + 24, MAX_EQUATION_MIN))
 
         error = results.equilibrium_error
         verdict = "выполнена" if error <= BALANCE_TOLERANCE else "НЕ выполнена"

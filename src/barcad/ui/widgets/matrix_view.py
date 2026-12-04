@@ -171,6 +171,11 @@ class EquationView(QScrollArea):
         self._unknown.set_data("", [[f"Δ{str(i + 1).translate(subscripts)}"] for i in range(len(rhs))])
         self._rhs.set_data("", [[fmt(v)] for v in rhs])
 
+    def required_width(self) -> int:
+        """Ширина, при которой система помещается целиком (для предела сжатия блока)."""
+        views = (self._matrix, self._unknown, self._rhs)
+        return sum(v.sizeHint().width() for v in views) + 2 * 40 + 24
+
     def clear(self) -> None:
         for view in (self._matrix, self._unknown, self._rhs):
             view.set_data("", [])
