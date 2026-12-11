@@ -4,14 +4,14 @@ from __future__ import annotations
 import html
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from .. import APP_NAME, APP_SUBTITLE
+from ..examples import EXAMPLES
+from .theme import tokens as T
 
-COLOR_READY = "#2d964b"
-COLOR_WARNING = "#c37d00"
-BLOCKED_TEXT = QColor(130, 130, 130)
+COLOR_READY = T.OK
+COLOR_WARNING = T.WARN
 
 DESCRIPTIONS = {
     "pre": "Ввод данных о стержнях, нагрузках и опорах, проверка исходных данных, "
@@ -39,6 +39,7 @@ class HoverButton(QPushButton):
 
 class LauncherPage(QWidget):
     open_requested = Signal()
+    example_requested = Signal(str)     # ключ готового примера
     module_requested = Signal(str)      # "pre", "proc" или "post"
     exit_requested = Signal()
 
@@ -50,16 +51,11 @@ class LauncherPage(QWidget):
                                                        "post": (True, "")}
 
         title = QLabel(APP_NAME)
+        title.setObjectName("appTitle")
         title.setAlignment(center)
-        font = title.font()
-        font.setPointSize(46)
-        font.setBold(True)
-        title.setFont(font)
         subtitle = QLabel(APP_SUBTITLE)
+        subtitle.setObjectName("appSubtitle")
         subtitle.setAlignment(center)
-        font = subtitle.font()
-        font.setPointSize(17)
-        subtitle.setFont(font)
 
         column = QVBoxLayout()
         column.setSpacing(12)
@@ -68,21 +64,18 @@ class LauncherPage(QWidget):
         column.addSpacing(34)
 
         self.buttons: dict[str, HoverButton] = {}
-        self._palettes: dict[str, QPalette] = {}
         for key in ("pre", "proc", "post"):
             button = HoverButton(CAPTIONS[key])
-            button.setMinimumHeight(68)
-            font = button.font()
-            font.setPointSize(14)
-            button.setFont(font)
+            button.setObjectName("moduleButton")
+            button.setMinimumHeight(64)
             button.clicked.connect(lambda checked=False, k=key: self.module_requested.emit(k))
             button.hovered.connect(lambda k=key: self._show_description(k))
             button.unhovered.connect(self._show_default)
-            self._palettes[key] = QPalette(button.palette())
             self.buttons[key] = button
             column.addWidget(button)
 
         self.description = QLabel()
+        self.description.setObjectName("secondary")
         self.description.setAlignment(center)
         self.description.setWordWrap(True)
         self.description.setMinimumHeight(96)
@@ -95,12 +88,17 @@ class LauncherPage(QWidget):
         open_button = QPushButton("Открыть файл проекта…")
         open_button.setMinimumHeight(38)
         open_button.clicked.connect(lambda checked=False: self.open_requested.emit())
+        examples_button = QPushButton("Готовые примеры")
+        examples_button.setMinimumHeight(38)
+        examples_button.setMenu(self._build_examples_menu(examples_button))
         exit_button = QPushButton("Выход")
+        exit_button.setObjectName("danger")
         exit_button.setMinimumHeight(38)
         exit_button.clicked.connect(lambda checked=False: self.exit_requested.emit())
         bottom = QHBoxLayout()
         bottom.setSpacing(12)
         bottom.addWidget(open_button)
+        bottom.addWidget(examples_button)
         bottom.addWidget(exit_button)
         column.addLayout(bottom)
 
@@ -114,6 +112,19 @@ class LauncherPage(QWidget):
         outer.addStretch(3)
         self._show_default()
 
+    def _build_examples_menu(self, parent: QWidget) -> QMenu:
+        """Готовые примеры по группам; выбор открывает пример в препроцессоре."""
+        menu = QMenu(parent)
+        previous_group = None
+        for example in EXAMPLES:
+            group = example.key.split("_")[0]
+            if previous_group is not None and group != previous_group:
+                menu.addSeparator()
+            previous_group = group
+            action = menu.addAction(example.title)
+            action.triggered.connect(lambda checked=False, key=example.key: self.example_requested.emit(key))
+        return menu
+
     # --- состояние -----------------------------------------------------------
     def set_status(self, project_text: str, proc_ok: bool, proc_message: str,
                    post_ok: bool, post_message: str) -> None:
@@ -121,10 +132,10 @@ class LauncherPage(QWidget):
         self._warnings["proc"] = (proc_ok, proc_message)
         self._warnings["post"] = (post_ok, post_message)
         for key, ok in (("proc", proc_ok), ("post", post_ok)):
-            palette = QPalette(self._palettes[key])
-            if not ok:                         # кнопка остаётся нажимаемой: причину покажет сообщение
-                palette.setColor(QPalette.ColorRole.ButtonText, BLOCKED_TEXT)
-            self.buttons[key].setPalette(palette)
+            button = self.buttons[key]         # недоступный раздел остаётся нажимаемым: причину покажет сообщение
+            button.setProperty("blocked", not ok)
+            button.style().unpolish(button)
+            button.style().polish(button)
         self._show_default()
 
     def _show_description(self, key: str) -> None:

@@ -6,11 +6,12 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from .shell import ShellWindow
+from .theme.apply import apply_theme
 
 
 def run() -> None:
     app = QApplication(sys.argv)
-    app.setStyle("Fusion")
+    apply_theme(app)
     window = ShellWindow()
     window.show()
     sys.exit(app.exec())

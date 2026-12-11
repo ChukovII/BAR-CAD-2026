@@ -5,7 +5,7 @@ import os
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
                                QVBoxLayout, QWidget)
 
@@ -18,7 +18,9 @@ from . import forms
 from .dialogs import ask_choice
 from .pdf_export import export_report_pdf
 from .session import Session
+from .theme import tokens as T
 from .paths import remember_dir, suggest_path
+from .widgets.analysis_panel import AnalysisPanel
 from .widgets.epure_view import EpurePanel
 from .widgets.plot_view import PlotView
 from .widgets.result_tables import cell, format_result, read_only_table
@@ -28,10 +30,8 @@ MIN_NODES_WIDTH = 260        # пределы сжатия блоков (что�
 MIN_BARS_WIDTH = 420
 MIN_STEP_TABLE_WIDTH = 330
 MIN_STEP_PLOT_SIZE = (340, 220)
-STACK_TEXT = "Таблицы друг под другом"
-SIDE_TEXT = "Таблицы рядом"
-COLOR_BAD = QColor(205, 60, 60)
-COLOR_OK = QColor(45, 150, 75)
+COLOR_BAD = QColor(T.ERR)
+COLOR_OK = QColor(T.OK)
 SYMBOLS = {"N": "N", "sigma": "σ", "u": "u"}
 
 
@@ -45,13 +45,12 @@ class PostprocessorPage(QWidget):
         self._ranges: dict[str, tuple[float, float]] = {}
         self._section_found: list = []
 
-        self.info = QLabel()
-        self.info.setWordWrap(True)
         report_button = QPushButton("Сохранить отчёт…")
+        report_button.setObjectName("primary")
         report_button.setMinimumHeight(36)
         report_button.clicked.connect(lambda checked=False: self.save_report())
         header = QHBoxLayout()
-        header.addWidget(self.info, 1)
+        header.addStretch(1)
         header.addWidget(report_button)
 
         self.tabs = QTabWidget()
@@ -60,8 +59,7 @@ class PostprocessorPage(QWidget):
         self.epure = EpurePanel()
         self.tabs.addTab(self.epure, "Эпюры")
         self.tabs.addTab(self._build_section_tab(), "Сечение")
-        self.analysis_view = QPlainTextEdit()
-        self.analysis_view.setReadOnly(True)
+        self.analysis_view = AnalysisPanel()
         self.tabs.addTab(self.analysis_view, "Анализ")
 
         layout = QVBoxLayout(self)
@@ -84,9 +82,6 @@ class PostprocessorPage(QWidget):
              "Коэффициент запаса прочности n = [σ]/|σ|max: во сколько раз напряжение может "
              "вырасти до допускаемого. n ≥ 1 — прочность обеспечена, n < 1 — нет",
              "Условие прочности |σ|max ≤ [σ]"])
-        for table in (self.nodes_table, self.bars_table):      # заголовки целиком, лишнее — прокрутка
-            table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-            table.horizontalHeader().setStretchLastSection(True)
         self.nodes_table.setMinimumWidth(MIN_NODES_WIDTH)
         self.bars_table.setMinimumWidth(MIN_BARS_WIDTH)
 
@@ -97,36 +92,12 @@ class PostprocessorPage(QWidget):
         self.tables_split.setStretchFactor(0, 2)
         self.tables_split.setStretchFactor(1, 5)
         self.tables_split.setSizes([380, 900])
-        self.layout_button = QPushButton(STACK_TEXT)
-        self.layout_button.setCheckable(True)
-        self.layout_button.toggled.connect(self._toggle_tables_layout)
-        top_bar = QHBoxLayout()
-        top_bar.addWidget(self.layout_button)
-        top_bar.addStretch(1)
-        top = QWidget()
-        top_layout = QVBoxLayout(top)
-        top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.addLayout(top_bar)
-        top_layout.addWidget(self.tables_split, 1)
-
         splitter = ThinSplitter(Qt.Orientation.Vertical)
-        splitter.addWidget(top)
+        splitter.addWidget(self.tables_split)
         splitter.addWidget(self._build_step_block())
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 3)
         return splitter
-
-    def _toggle_tables_layout(self, stacked: bool) -> None:
-        """Таблицы узлов и стержней: рядом (по умолчанию) или одна под другой на всю ширину."""
-        self.layout_button.setText(SIDE_TEXT if stacked else STACK_TEXT)
-        self.nodes_table.setMinimumWidth(0 if stacked else MIN_NODES_WIDTH)
-        self.bars_table.setMinimumWidth(0 if stacked else MIN_BARS_WIDTH)
-        if stacked:
-            self.tables_split.setOrientation(Qt.Orientation.Vertical)
-            self.tables_split.setSizes([1, 1])
-        else:
-            self.tables_split.setOrientation(Qt.Orientation.Horizontal)
-            self.tables_split.setSizes([380, 900])
 
     def _build_step_block(self) -> QWidget:
         """Просмотр N, σ, u с заданным шагом: таблица и график с пометками сечений."""
@@ -199,57 +170,92 @@ class PostprocessorPage(QWidget):
 
     def _build_section_tab(self) -> QWidget:
         self.global_edit = QLineEdit()
-        self.global_edit.setPlaceholderText("например, 2.5")
-        self.global_edit.returnPressed.connect(self._show_global)
-        global_button = QPushButton("Показать")
-        global_button.clicked.connect(lambda checked=False: self._show_global())
-
+        self.global_edit.returnPressed.connect(self._show_section)
         self.section_bar_combo = QComboBox()
+        self.section_bar_combo.currentIndexChanged.connect(lambda _i: self._update_section_ranges())
         self.local_edit = QLineEdit()
-        self.local_edit.setPlaceholderText("например, 0.5")
-        self.local_edit.returnPressed.connect(self._show_local)
-        local_button = QPushButton("Показать")
-        local_button.clicked.connect(lambda checked=False: self._show_local())
+        self.local_edit.returnPressed.connect(self._show_section)
+        show_button = QPushButton("Показать")
+        show_button.clicked.connect(lambda checked=False: self._show_section())
+
+        self.global_hint = QLabel()
+        self.global_hint.setObjectName("hint")
+        self.global_hint.setWordWrap(True)
+        self.local_hint = QLabel()
+        self.local_hint.setObjectName("hint")
+        self.local_hint.setWordWrap(True)
+
+        def box(*rows) -> QFrame:
+            frame = QFrame()
+            frame.setObjectName("sectionBox")
+            inner = QVBoxLayout(frame)
+            inner.setContentsMargins(12, 10, 12, 10)
+            inner.setSpacing(6)
+            for row in rows:
+                if isinstance(row, QHBoxLayout):
+                    inner.addLayout(row)
+                else:
+                    inner.addWidget(row)
+            return frame
 
         row_global = QHBoxLayout()
-        row_global.addWidget(QLabel("Глобальная координата X:"))
+        row_global.addWidget(QLabel("X глобальная"))
         row_global.addWidget(self.global_edit, 1)
-        row_global.addWidget(global_button)
         row_local = QHBoxLayout()
         row_local.addWidget(QLabel("Стержень:"))
-        row_local.addWidget(self.section_bar_combo)
-        row_local.addWidget(QLabel("локальная координата x:"))
+        row_local.addWidget(self.section_bar_combo, 1)
+        row_local.addSpacing(8)
+        row_local.addWidget(QLabel("x локальная"))
         row_local.addWidget(self.local_edit, 1)
-        row_local.addWidget(local_button)
+        row_show = QHBoxLayout()
+        row_show.addWidget(show_button)
+        row_show.addStretch(1)
+        self.section_ranges = QLabel()           # где какой стержень (X и x)
+        self.section_ranges.setObjectName("hint")
+        self.section_ranges.setTextFormat(Qt.TextFormat.RichText)
+        self.section_ranges.setWordWrap(True)
 
         self.section_note = QLabel()
         self.section_note.setWordWrap(True)
         self.section_table = read_only_table(["Стержень", "x локальная", "X глобальная", "N", "σ", "u"])
-        self.section_table.setMinimumWidth(MIN_STEP_TABLE_WIDTH)
         self.section_component_combo = QComboBox()
         self.section_component_combo.addItems(list(COMPONENT_NAMES.values()))
         self.section_component_combo.currentIndexChanged.connect(
             lambda _i: self._update_section_plot(self._section_found))
         self.section_plot = PlotView()
         self.section_plot.setMinimumSize(*MIN_STEP_PLOT_SIZE)
+
+        left = QWidget()
+        left.setMinimumWidth(MIN_STEP_TABLE_WIDTH)
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(10)
+        left_layout.addWidget(box(row_global, self.global_hint))
+        left_layout.addWidget(box(row_local, self.local_hint))
+        left_layout.addLayout(row_show)
+        left_layout.addWidget(self.section_ranges)
+        left_layout.addWidget(self.section_note)
+        left_layout.addWidget(self.section_table, 1)
+
         row_plot = QHBoxLayout()
         row_plot.addWidget(QLabel("График по длине конструкции:"))
         row_plot.addWidget(self.section_component_combo)
         row_plot.addStretch(1)
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addLayout(row_plot)
+        right_layout.addWidget(self.section_plot, 1)
 
         split = ThinSplitter(Qt.Orientation.Horizontal)
-        split.addWidget(self.section_table)
-        split.addWidget(self.section_plot)
+        split.addWidget(left)
+        split.addWidget(right)
         split.setStretchFactor(0, 2)
-        split.setStretchFactor(1, 3)
-        split.setSizes([480, 720])
+        split.setStretchFactor(1, 5)
+        split.setSizes([430, 900])
 
         tab = QWidget()
         layout = QVBoxLayout(tab)
-        layout.addLayout(row_global)
-        layout.addLayout(row_local)
-        layout.addLayout(row_plot)
-        layout.addWidget(self.section_note)
         layout.addWidget(split, 1)
         return tab
 
@@ -257,14 +263,12 @@ class PostprocessorPage(QWidget):
     def refresh(self) -> None:
         project, results = self.session.project, self.session.results
         if project is None or results is None:
-            self.info.setText("Нет данных для отображения: выполните расчёт в процессоре.")
             self.epure.set_data(None, [])
-            self.analysis_view.setPlainText("")
+            self.analysis_view.set_analysis(None)
             return
         d = results.displacements
         self._analysis = analyze(project, d, results.equilibrium_error)
         name = self.session.path.name if self.session.path else "—"
-        self.info.setText(f"Проект: {name}. Результаты расчёта от {results.created or '—'}.")
 
         xs = node_coordinates(project)
         self.nodes_table.setRowCount(len(d))
@@ -297,10 +301,11 @@ class PostprocessorPage(QWidget):
         self.step_bar_combo.addItems(["Все стержни"] + bar_names)
         self.step_bar_combo.setCurrentIndex(chosen if 0 <= chosen <= len(bar_names) else 0)
         self.step_bar_combo.blockSignals(False)
+        self._update_section_ranges()
         self._ranges = {c: component_range(project, d, c) for c in COMPONENTS}   # общие шкалы ординат
         self._update_plot()
         self.epure.set_data(project, d)
-        self.analysis_view.setPlainText(analysis_text(self._analysis))
+        self.analysis_view.set_analysis(self._analysis)
         self.section_table.setRowCount(0)
         self.section_note.setText("")
         self._update_section_plot([])
@@ -351,38 +356,63 @@ class PostprocessorPage(QWidget):
         self.section_table.setRowCount(0)
         self.section_note.setText(text)
 
-    def _show_global(self) -> None:
+    def _show_section(self) -> None:
+        """Выводит все заданные сечения: по глобальной X и/или по стержню и локальной x."""
         project, results = self.session.project, self.session.results
         if project is None or results is None:
             return
-        x = forms.parse_number(self.global_edit.text())
-        if x is None:
-            self._section_error("Введите глобальную координату X числом.")
+        global_text = self.global_edit.text().strip()
+        local_text = self.local_edit.text().strip()
+        if not global_text and not local_text:
+            self._section_error("Введите X для всей конструкции или x для выбранного стержня.")
             return
+        found, notes = [], []
         try:
-            found = sections_at_global(project, results.displacements, x)
+            if global_text:
+                x = forms.parse_number(global_text)
+                if x is None:
+                    self._section_error("Введите глобальную координату X числом.")
+                    return
+                at_global = sections_at_global(project, results.displacements, x)
+                found += at_global
+                if len(at_global) == 2:
+                    notes.append("X в узле: показаны значения слева и справа от него "
+                                 "(скачок N равен узловой силе).")
+            if local_text:
+                x = forms.parse_number(local_text)
+                if x is None:
+                    self._section_error("Введите локальную координату x числом.")
+                    return
+                bar_no = self.section_bar_combo.currentIndex() + 1
+                if bar_no < 1:
+                    return
+                found.append(values_at(project, results.displacements, bar_no, x))
         except ValueError as exc:
             self._section_error(str(exc))
             return
-        note = ("Сечение в узле: показаны значения слева и справа от него (скачок N равен "
-                "узловой силе).") if len(found) == 2 else ""
-        self._fill_sections(found, note)
+        self._fill_sections(found, " ".join(notes))
 
-    def _show_local(self) -> None:
-        project, results = self.session.project, self.session.results
-        if project is None or results is None or self.section_bar_combo.currentIndex() < 0:
+    def _update_section_ranges(self) -> None:
+        """Подсказка: какие X и x можно задать (по длинам стержней текущего проекта)."""
+        project = self.session.project
+        if project is None or not project.bars:
+            self.section_ranges.setText("")
             return
-        x = forms.parse_number(self.local_edit.text())
-        if x is None:
-            self._section_error("Введите локальную координату x числом.")
-            return
-        bar_no = self.section_bar_combo.currentIndex() + 1
-        try:
-            found = [values_at(project, results.displacements, bar_no, x)]
-        except ValueError as exc:
-            self._section_error(str(exc))
-            return
-        self._fill_sections(found)
+        xs = node_coordinates(project)
+        total = format_result(xs[-1])
+        bar_index = max(0, self.section_bar_combo.currentIndex())
+        length = format_result(project.bars[bar_index].length)
+        self.global_edit.setPlaceholderText(f"от 0 до {total}")
+        self.local_edit.setPlaceholderText(f"от 0 до {length}")
+        self.global_hint.setText(f"X глобальная — по всей конструкции: от 0 до {total}.")
+        self.local_hint.setText(f"x локальная — по конкретному стержню (стержень {bar_index + 1}): "
+                                f"от 0 до {length}.")
+        lines = []
+        if len(project.bars) <= 8:
+            lines = [f"Стержень {i}: X глобальная от {format_result(xs[i - 1])} до {format_result(xs[i])}, "
+                     f"x локальная от 0 до {format_result(bar.length)}"
+                     for i, bar in enumerate(project.bars, start=1)]
+        self.section_ranges.setText("<br>".join(lines))
 
     # --- таблица с шагом ------------------------------------------------------------
     def _step_message(self, text: str) -> None:

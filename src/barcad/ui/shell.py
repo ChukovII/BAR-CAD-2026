@@ -1,8 +1,9 @@
 """Главное окно: стартовый экран и три модуля САПР на страницах одного окна."""
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import APP_NAME, APP_SUBTITLE
@@ -46,6 +47,7 @@ class ShellWindow(QMainWindow):
         self._build_menu()
 
         self.launcher.open_requested.connect(self.open_project)
+        self.launcher.example_requested.connect(self.open_example)
         self.launcher.module_requested.connect(self.show_module)
         self.launcher.exit_requested.connect(self.close)
         self.pre.session_changed.connect(self._on_project_changed)
@@ -58,21 +60,28 @@ class ShellWindow(QMainWindow):
 
     # --- построение --------------------------------------------------------
     def _build_nav(self) -> None:
+        """Верхняя панель: возврат в главное меню, переключатель модулей и имя проекта."""
         self.nav = QWidget()
+        self.nav.setObjectName("navBar")
+        self.nav.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         row = QHBoxLayout(self.nav)
-        row.setContentsMargins(8, 6, 8, 6)
+        row.setContentsMargins(12, 8, 12, 8)
+        row.setSpacing(4)
         self.home_button = QPushButton("← Главное меню")
+        self.home_button.setObjectName("navButton")
         self.home_button.clicked.connect(lambda checked=False: self.show_module("home"))
         row.addWidget(self.home_button)
         self.nav_buttons: dict[str, QPushButton] = {}
         for key, caption in MODULE_CAPTIONS.items():
             button = QPushButton(caption)
+            button.setObjectName("navButton")
             button.setCheckable(True)
             button.clicked.connect(lambda checked=False, k=key: self.show_module(k))
             self.nav_buttons[key] = button
             row.addWidget(button)
         row.addStretch(1)
         self.project_label = QLabel()
+        self.project_label.setObjectName("projectName")
         row.addWidget(self.project_label)
 
     def _add_action(self, menu, text, slot, shortcut=None) -> QAction:
@@ -101,12 +110,26 @@ class ShellWindow(QMainWindow):
                                             self.save_project, "Ctrl+S")
         file_menu.addSeparator()
         self._add_action(file_menu, "Главное меню", lambda: self.show_module("home"), "Ctrl+M")
+        self._add_action(file_menu, "Назад (на предыдущий шаг)", self.go_back, "Esc")
         self._add_action(file_menu, "Выход", self.close, "Ctrl+Q")
 
         data_menu = self.menuBar().addMenu("&Данные")
         self.check_action = self._add_action(data_menu, "Проверить данные", self.pre.refresh, "F5")
 
     # --- навигация ------------------------------------------------------------
+    BACK_STEPS = {"post": "proc", "proc": "pre", "pre": "home"}
+
+    def go_back(self) -> None:
+        """Esc: постпроцессор → процессор → препроцессор → главное меню. Пока в таблице открыт
+        редактор ячейки, Esc отменяет правку и страницу не меняет."""
+        editor = QApplication.focusWidget()
+        if (isinstance(editor, QLineEdit) and editor.parentWidget() is not None
+                and isinstance(editor.parentWidget().parentWidget(), QAbstractItemView)):
+            return
+        previous = self.BACK_STEPS.get(self._current)
+        if previous:
+            self.show_module(previous)
+
     def show_module(self, name: str) -> None:
         """Переход на страницу. В процессор и постпроцессор пускают только при выполнении
         условий (см. Session); при уходе из препроцессора предлагается сохранить проект."""
@@ -126,10 +149,10 @@ class ShellWindow(QMainWindow):
             (self.proc if name == "proc" else self.post).refresh()
         self._current = name
         self.stack.setCurrentIndex(PAGE_INDEX[name])
-        self.nav.setVisible(name != "home")
         self._update_nav()
 
     def _update_nav(self) -> None:
+        self.nav.setVisible(self._current != "home")
         for key, button in self.nav_buttons.items():
             button.setChecked(key == self._current)
         on_pre = self._current == "pre"
@@ -150,7 +173,7 @@ class ShellWindow(QMainWindow):
             button = self.nav_buttons[key]
             button.setEnabled(ok)
             button.setToolTip(message)
-        self.project_label.setText(self.session.path.name if self.session.path else "проект не сохранён")
+        self.project_label.setText("Проект: " + (self.session.path.name if self.session.path else "не сохранён"))
         # если открытая страница стала недоступной (например, открыли другой проект), уходим
         if self._current == "proc":
             if proc_ok:

@@ -5,8 +5,10 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QSplitter, QSplitterHandle
 
-LINE_COLOR = QColor("#46546b")
-GRIP_COLOR = QColor("#7f8ea8")
+from ..theme import tokens as T
+
+LINE_COLOR = QColor(T.BORDER_STRONG)
+GRIP_COLOR = QColor(T.TEXT3)
 HANDLE_WIDTH = 9
 
 

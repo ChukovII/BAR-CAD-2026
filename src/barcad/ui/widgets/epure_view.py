@@ -16,14 +16,15 @@ from ...core.plot_math import hatch_segments, split_by_sign
 from ...core.scheme_layout import compute_layout, map_x
 from ...postprocessor.fields import epure_series
 from ..forms import format_number
+from ..theme import tokens as T
 from .scheme_view import MARGIN_X, SchemeView
 
 PANELS = (("N", "N"), ("sigma", "σ"), ("u", "u"))
-POSITIVE_COLOR = QColor(47, 95, 168)
-NEGATIVE_COLOR = QColor(176, 48, 48)
-NEUTRAL_COLOR = QColor(119, 119, 119)
+POSITIVE_COLOR = QColor(T.POS)
+NEGATIVE_COLOR = QColor(T.NEG)
+NEUTRAL_COLOR = QColor(T.NEUTRAL)
 HATCH_SPACING = 5.0
-SCHEME_HEIGHT = 214
+SCHEME_HEIGHT = 224
 
 
 class EpureView(QWidget):
@@ -143,7 +144,7 @@ class EpurePanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.scheme = SchemeView(show_title=False, min_height=SCHEME_HEIGHT)
+        self.scheme = SchemeView(show_title=False, min_height=SCHEME_HEIGHT, guides_to_bottom=True)
         self.scheme.setFixedHeight(SCHEME_HEIGHT)
         self.epure = EpureView()
         layout = QVBoxLayout(self)

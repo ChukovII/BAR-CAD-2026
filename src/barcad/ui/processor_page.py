@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QFileDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+from PySide6.QtWidgets import (QFileDialog, QGroupBox, QHBoxLayout, QLabel, QMessageBox,
                                QPushButton, QVBoxLayout, QWidget)
 
 from ..core.calculator import node_coordinates
@@ -35,12 +35,6 @@ MIN_TABLE_WIDTH = 420          # меньше таблица узлов не с�
 MIN_EQUATION_WIDTH = 300       # меньше блок системы уравнений не сжимается (уточняется по размеру матрицы)
 MAX_EQUATION_MIN = 760         # но для очень большой матрицы предел не превышает этого, дальше — прокрутка
 
-PAGE_STYLE = """
-QGroupBox { border: 1px solid palette(mid); border-radius: 6px; margin-top: 16px; }
-QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; }
-QGroupBox#graphBox { border: 2px solid #46546b; background-color: rgba(70, 84, 107, 28); }
-"""
-
 
 def _group(title: str, widget: QWidget, name: str = "") -> QGroupBox:
     """Блок с рамкой и заголовком."""
@@ -60,23 +54,18 @@ class ProcessorPage(QWidget):
         super().__init__(parent)
         self.session = session
 
-        self.info = QLabel()
-        self.info.setWordWrap(True)
         self.calc_button = QPushButton("Выполнить расчёт")
+        self.calc_button.setObjectName("primary")
         self.calc_button.setMinimumHeight(38)
         self.calc_button.clicked.connect(lambda checked=False: self.calculate())
         self.save_button = QPushButton("Сохранить результаты…")
         self.save_button.setMinimumHeight(38)
         self.save_button.clicked.connect(lambda checked=False: self.save_results())
-        self.load_button = QPushButton("Открыть результаты…")
-        self.load_button.setMinimumHeight(38)
-        self.load_button.clicked.connect(lambda checked=False: self.load_results())
 
         header = QHBoxLayout()
-        header.addWidget(self.info, 1)
+        header.addStretch(1)
         header.addWidget(self.calc_button)
         header.addWidget(self.save_button)
-        header.addWidget(self.load_button)
 
         # блок 1: общая таблица по узлам с выражениями Δ под ней; справа система уравнений
         self.nodes_table = read_only_table(
@@ -85,9 +74,6 @@ class ProcessorPage(QWidget):
              "Узловая сила плюс половины погонных нагрузок соседних стержней",
              "Сила, с которой опора действует на конструкцию"])
         self.nodes_table.verticalHeader().setVisible(False)
-        header_view = self.nodes_table.horizontalHeader()      # заголовки целиком, лишнее — прокрутка
-        header_view.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header_view.setStretchLastSection(True)
         self.delta_text = QLabel()
         self.delta_text.setWordWrap(True)
         self.delta_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -124,14 +110,13 @@ class ProcessorPage(QWidget):
         main.addWidget(graph_box)
         main.setStretchFactor(0, 3)
         main.setStretchFactor(1, 2)
-        self.setStyleSheet(PAGE_STYLE)
 
         self.balance_label = QLabel()
         self.balance_label.setWordWrap(True)
         self.log_label = QLabel()            # последнее сообщение: время расчёта, сохранение и т. п.
         self.log_label.setWordWrap(True)
         self.log_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.log_label.setStyleSheet("color: #9a9a9a;")
+        self.log_label.setObjectName("secondary")
         status = QHBoxLayout()
         status.addWidget(self.balance_label, 3)
         status.addWidget(self.log_label, 2)
@@ -150,9 +135,7 @@ class ProcessorPage(QWidget):
         """Обновляет страницу по текущему состоянию сессии."""
         ok, message = self.session.processor_status()
         name = self.session.path.name if self.session.path is not None else "—"
-        self.info.setText(f"Проект: {name}. {message}")
         self.calc_button.setEnabled(ok)
-        self.load_button.setEnabled(ok)
         results = self.session.results
         self.save_button.setEnabled(results is not None)
         if results is not None:

@@ -1,5 +1,9 @@
 """Рисунок для отчёта: расчётная схема и под ней эпюры N, σ, u (SVG).
 
+Расчётная схема повторяет схему в приложении: стрелки погонной нагрузки q по оси стержня и
+подпись над ним, более толстая стрелка узловой силы поверх них с подписью под стрелкой, узлы
+в квадратах на выносных линиях, размерные линии длин L₁, L₂, … (для печати — тёмным по белому).
+
 Эпюры заштрихованы вертикальными линиями (как в учебных примерах): синие — положительные
 значения, красные — отрицательные. Рисунок использует только возможности SVG Tiny (линии,
 многоугольники, текст), поэтому одинаково выводится и в браузере, и через QSvgRenderer в PDF.
@@ -18,14 +22,18 @@ from .fields import COMPONENTS, epure_series
 POS_COLOR = "#2f5fa8"
 NEG_COLOR = "#b03030"
 ZERO_COLOR = "#777777"
-BAR_FILL = "#9fbfe4"
-FORCE_COLOR = "#cd3232"
-Q_COLOR = "#1f4a9a"
+BAR_FILL = "#e4ebf5"
+FORCE_COLOR = "#c9462c"
+Q_COLOR = "#2563b8"
 SYMBOLS = {"N": "N", "sigma": "σ", "u": "u"}
 BAR_HEIGHT = 44.0
+FORCE_LEN = 52.0
+DIM_HEAD = 10.0
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+FONT_FAMILY = "'Times New Roman', Times, serif"
 PANEL_HEIGHT = 150.0
 HATCH_SPACING = 4.0
-CHAR_WIDTH = 6.6          # примерная ширина символа 12-пиксельного шрифта
+CHAR_WIDTH = 6.6          # примерная ширина символа 13-пиксельного шрифта Times
 
 
 def format_value(x) -> str:
@@ -66,16 +74,26 @@ def _finite(x) -> bool:
 def _scheme(project: Project, layout, node_x, width: int, top: float) -> tuple[list[str], float, float]:
     """Расчётная схема. Возвращает (элементы, y нижней границы блока, y оси)."""
     n_nodes = len(layout.node_pos)
+    n_bars = len(project.bars)
     heights = [BAR_HEIGHT * t for t in layout.thickness]
-    y0 = top + 66
+    y0 = top + 58
+    row_nodes = y0 + BAR_HEIGHT / 2 + 22
+    row_dim = row_nodes + 38
     out: list[str] = []
 
     for i, h in enumerate(heights):
         out.append(f'<rect x="{node_x(i):.1f}" y="{y0 - h / 2:.1f}" width="{node_x(i + 1) - node_x(i):.1f}" '
                    f'height="{h:.1f}" fill="{BAR_FILL}" stroke="#222222" stroke-width="1.5"/>')
 
+    # выносные линии узлов
+    for k in range(n_nodes):
+        adjacent = [heights[i] for i in (k - 1, k) if 0 <= i < n_bars]
+        x = node_x(k)
+        out.append(_line(x, y0 + max(adjacent, default=0.0) / 2 + 2, x, row_dim + 9, "#8a8a8a", 0.9))
+
+    # погонные нагрузки: стрелки по оси на всю длину стержня, подпись над ним
     for bar_no, q in sorted(project.distributed.items()):
-        if not (isinstance(bar_no, int) and 1 <= bar_no <= len(heights) and _finite(q) and q != 0):
+        if not (isinstance(bar_no, int) and 1 <= bar_no <= n_bars and _finite(q) and q != 0):
             continue
         i = bar_no - 1
         xa, xb = node_x(i) + 6, node_x(i + 1) - 6
@@ -86,9 +104,9 @@ def _scheme(project: Project, layout, node_x, width: int, top: float) -> tuple[l
         step = (xb - xa) / count
         for j in range(count):
             cx = xa + (j + 0.5) * step
-            out.append(_arrow(cx - d * 9, y0, cx + d * 9, y0, Q_COLOR, 1.4, 6))
+            out.append(_arrow(cx - d * 9, y0, cx + d * 9, y0, Q_COLOR, 1.5, 6))
         out.append(_text((xa + xb) / 2, y0 - heights[i] / 2 - 8, f"q = {format_value(abs(q))}",
-                         anchor="middle", color=Q_COLOR))
+                         size=13, anchor="middle", color=Q_COLOR))
 
     half = BAR_HEIGHT / 2 + 12
     for node in sorted(project.supports):
@@ -103,40 +121,55 @@ def _scheme(project: Project, layout, node_x, width: int, top: float) -> tuple[l
             out.append(_line(x_left, y0 + t + 8, x_right, y0 + t, "#222222", 1.1))
             t += 8
 
+    # узлы на оси (кроме опор)
+    for k in range(n_nodes):
+        if (k + 1) not in project.supports:
+            out.append(f'<circle cx="{node_x(k):.1f}" cy="{y0:.1f}" r="3.2" fill="#222222"/>')
+
+    # узловые силы: толстая стрелка поверх q, подпись под стрелкой
+    taken: list[tuple[float, float, float, float]] = []
     for node, force in sorted(project.forces.items()):
         if not (isinstance(node, int) and 1 <= node <= n_nodes and _finite(force) and force != 0):
             continue
         x = node_x(node - 1)
         d = 1 if force > 0 else -1
-        tip = x + d * 46
-        out.append(_arrow(x, y0, tip, y0, FORCE_COLOR, 2.5, 10))
+        tip = x + d * FORCE_LEN
+        out.append(_arrow(x, y0, tip, y0, FORCE_COLOR, 3.6, 14))
         label = f"F{node} = {format_value(abs(force))}"
-        tw = CHAR_WIDTH * len(label)
-        if d > 0:
-            out.append(_text(min(tip + 4, width - 4 - tw), y0 + 4, label, color=FORCE_COLOR))
-        else:
-            out.append(_text(max(tip - 4, tw + 4), y0 + 4, label, anchor="end", color=FORCE_COLOR))
+        tw = CHAR_WIDTH * len(label) + 4
+        cx = min(max(x + d * (FORCE_LEN / 2 + 4), tw / 2 + 4), width - tw / 2 - 4)
+        for shift in (0.0, 17.0, 34.0):
+            box = (cx - tw / 2, y0 + 8 + shift, cx + tw / 2, y0 + 24 + shift)
+            if not any(box[0] < o[2] and box[2] > o[0] and box[1] < o[3] and box[3] > o[1] for o in taken):
+                break
+        taken.append(box)
+        out.append(_text(cx, y0 + 20 + shift, label, size=13, anchor="middle", color=FORCE_COLOR))
 
-    row_nodes = y0 + BAR_HEIGHT / 2 + 26
-    row_bars = row_nodes + 32
+    # номера узлов в квадратах
     for k in range(n_nodes):
         x = node_x(k)
         out.append(f'<rect x="{x - 11:.1f}" y="{row_nodes - 11:.1f}" width="22" height="22" fill="#ffffff" '
                    f'stroke="#222222" stroke-width="1.2"/>')
-        out.append(_text(x, row_nodes + 4, str(k + 1), anchor="middle"))
-    for i, bar in enumerate(project.bars):
-        xm = (node_x(i) + node_x(i + 1)) / 2
-        out.append(f'<circle cx="{xm:.1f}" cy="{row_bars:.1f}" r="11" fill="#ffffff" stroke="#222222" '
-                   f'stroke-width="1.2"/>')
-        out.append(_text(xm, row_bars + 4, str(i + 1), anchor="middle"))
-        if node_x(i + 1) - node_x(i) >= 64 and _finite(bar.length):
-            out.append(_text(xm, row_bars + 28, f"L = {format_value(bar.length)}", anchor="middle"))
+        out.append(_text(x, row_nodes + 5, str(k + 1), size=13, anchor="middle"))
 
-    bottom = row_bars + 34
+    # размерные линии длин: L₁ = …
+    for i, bar in enumerate(project.bars):
+        xa, xb = node_x(i), node_x(i + 1)
+        xm = (xa + xb) / 2
+        span = xb - xa
+        if span >= 2 * DIM_HEAD + 4:
+            out.append(_arrow(xm, row_dim, xa + 1, row_dim, "#222222", 1.4, DIM_HEAD))
+            out.append(_arrow(xm, row_dim, xb - 1, row_dim, "#222222", 1.4, DIM_HEAD))
+        if _finite(bar.length):
+            text = f"L{str(i + 1).translate(SUBSCRIPTS)} = {format_value(bar.length)}"
+            wide = span >= 8.4 * len(text) + 16
+            out.append(_text(xm, row_dim - 8 if wide else row_dim + 22, text, size=16, anchor="middle", bold=True))
+
+    bottom = row_dim + 34
     if layout.distorted:
-        out.append(_text(10, bottom + 6, "Схема не в масштабе: слишком короткие стержни увеличены "
-                                         "для наглядности.", size=11, color="#666666"))
-        bottom += 16
+        out.append(_text(10, bottom + 8, "Схема не в масштабе: слишком короткие стержни увеличены "
+                                         "для наглядности.", size=12, color="#555555"))
+        bottom += 18
     return out, bottom, y0
 
 
@@ -146,7 +179,7 @@ def build_figure_svg(project: Project, displacements, width: int = 900) -> str:
     if layout is None:
         raise ValueError("Рисунок построить нельзя: проверьте длины стержней.")
     xs = node_coordinates(project)
-    left, right = 100, 70
+    left, right = 92, 66
     plot_w = width - left - right
 
     def node_x(k: int) -> float:
@@ -174,8 +207,8 @@ def build_figure_svg(project: Project, displacements, width: int = 900) -> str:
         def py(v: float) -> float:
             return base_y - v / v_max * half
 
-        body.append(_text(10, base_y - 6, SYMBOLS[component], size=15, bold=True))
-        body.append(_text(10, base_y + 12, f"max {format_value(v_max)}", size=11, color="#555555"))
+        body.append(_text(10, base_y - 6, SYMBOLS[component], size=17, bold=True))
+        body.append(_text(10, base_y + 12, f"max {format_value(v_max)}", size=12, color="#444444"))
         body.append(_line(node_x(0) - 20, base_y, node_x(len(layout.node_pos) - 1) + 20, base_y,
                           "#444444", 1.2))
 
@@ -193,9 +226,9 @@ def build_figure_svg(project: Project, displacements, width: int = 900) -> str:
                     at_start = x == points[0][0]
                     y = py(v) - 6 if v > 0 else py(v) + 15
                     body.append(_text(bar_x(bar_no, x) + (3 if at_start else -3), y, format_value(v),
-                                      size=11, anchor="start" if at_start else "end"))
+                                      size=12, anchor="start" if at_start else "end"))
 
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height:.0f}" '
-            f'viewBox="0 0 {width} {height:.0f}" font-family="sans-serif">'
+            f'viewBox="0 0 {width} {height:.0f}" font-family="{FONT_FAMILY}">'
             f'<rect x="0" y="0" width="{width}" height="{height:.0f}" fill="#ffffff"/>'
             + "".join(body) + "</svg>")

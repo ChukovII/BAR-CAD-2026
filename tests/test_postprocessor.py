@@ -209,7 +209,7 @@ class FigureTests(unittest.TestCase):
         root = ET.fromstring(svg)
         ns = "{http://www.w3.org/2000/svg}"
         texts = [t.text for t in root.iter(ns + "text")]
-        for expected in ("N", "σ", "u", "F2 = 26", "1", "2", "3", "L = 3", "L = 2"):
+        for expected in ("N", "σ", "u", "F2 = 26", "1", "2", "3", "L₁ = 3", "L₂ = 2"):
             self.assertIn(expected, texts)
         lines = list(root.iter(ns + "line"))
         stripes = [ln for ln in lines if ln.get("x1") == ln.get("x2") and ln.get("stroke-width") == "0.7"]

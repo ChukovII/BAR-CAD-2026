@@ -65,10 +65,13 @@ class DisplacementView(QWidget):
         gray.setAlpha(150)
 
         # подписи строк
-        p.setPen(QPen(gray))
-        p.drawText(QRectF(8, y_orig - BAR_H / 2 - 24, 320, 18), Qt.AlignmentFlag.AlignLeft, "Исходное положение")
-        p.drawText(QRectF(8, y_def - BAR_H / 2 - 24, 420, 18), Qt.AlignmentFlag.AlignLeft,
-                   "Деформированное положение (перемещения увеличены)")
+        metrics = p.fontMetrics()
+        for y_row, caption in ((y_orig, "Исходное положение"),
+                               (y_def, "Деформированное положение (перемещения увеличены)")):
+            box = QRectF(node_x[0] + 18, y_row - BAR_H / 2 - 28, metrics.horizontalAdvance(caption) + 10, 18)
+            p.fillRect(box, bg)                    # подложка скрывает линии связи под текстом
+            p.setPen(QPen(gray))
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, caption)
 
         # исходное положение: контуры стержней и опоры
         p.setPen(QPen(gray, 1.4, Qt.PenStyle.DashLine))

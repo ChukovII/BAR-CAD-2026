@@ -247,7 +247,7 @@ class MainWindow(QMainWindow):
             answer = QMessageBox.question(
                 self, "В данных есть ошибки",
                 "Формальная диагностика нашла ошибки (см. список под схемой). "
-                "Сохранить файл проекта всё равно?",
+                "Уверены что хотите сохранить файл проекта?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             if answer != QMessageBox.StandardButton.Yes:

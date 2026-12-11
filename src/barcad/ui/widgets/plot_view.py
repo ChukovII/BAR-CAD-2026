@@ -13,11 +13,12 @@ from PySide6.QtWidgets import QWidget
 from ...core.plot_math import (hatch_segments, nice_bounds, nice_ticks, pan_range, split_by_sign,
                                zoom_range)
 from ..forms import format_number
+from ..theme import tokens as T
 
-POS_COLOR = QColor(47, 95, 168)
-NEG_COLOR = QColor(176, 48, 48)
-NEUTRAL_COLOR = QColor(119, 119, 119)
-MARK_COLOR = QColor(235, 150, 30)     # пометки сечений (просмотр с шагом, сечение)
+POS_COLOR = QColor(T.POS)
+NEG_COLOR = QColor(T.NEG)
+NEUTRAL_COLOR = QColor(T.NEUTRAL)
+MARK_COLOR = QColor(T.MARK)     # пометки сечений (просмотр с шагом, сечение)
 MAX_ZOOM = 20.0               # во сколько раз можно приблизить график (предел масштаба)
 WHEEL_STEP = 1.25             # изменение масштаба за один «щелчок» колеса
 HATCH_SPACING = 5.0

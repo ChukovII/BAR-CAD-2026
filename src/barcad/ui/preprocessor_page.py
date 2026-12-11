@@ -16,13 +16,15 @@ from . import forms
 from .dialogs import ask_choice
 from .paths import remember_dir, start_dir, suggest_path
 from .session import Session
+from .widgets.result_tables import smooth_scrolling
+from .theme import tokens as T
 from .widgets.data_table import DataTable
 from .widgets.loads_table import LoadsTable
 from .widgets.scheme_view import SchemeView
 
-COLOR_ERROR = QColor(205, 60, 60)
-COLOR_WARNING = QColor(195, 125, 0)
-COLOR_OK = QColor(45, 150, 75)
+COLOR_ERROR = QColor(T.ERR)
+COLOR_WARNING = QColor(T.WARN)
+COLOR_OK = QColor(T.OK)
 
 
 class PreprocessorPage(QMainWindow):
@@ -88,6 +90,7 @@ class PreprocessorPage(QMainWindow):
 
         self.scheme = SchemeView()
         self.log = QListWidget()
+        smooth_scrolling(self.log)
         self.log.setWordWrap(True)
 
         hint = QLabel("Силы задаются в узлах, погонные нагрузки — на стержнях. Стержень p "

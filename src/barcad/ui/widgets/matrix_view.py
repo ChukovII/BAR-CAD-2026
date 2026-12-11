@@ -154,6 +154,7 @@ class EquationView(QScrollArea):
         body = QWidget()
         layout = QHBoxLayout(body)
         layout.setContentsMargins(8, 4, 8, 4)
+        self._signs: list[QLabel] = []
         for widget, sign in ((self._matrix, "·"), (self._unknown, "="), (self._rhs, None)):
             layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
             if sign:
@@ -161,6 +162,8 @@ class EquationView(QScrollArea):
                 font = label.font()
                 font.setPointSize(font.pointSize() + 6)
                 label.setFont(font)
+                label.setVisible(False)               # знаки появляются вместе с данными
+                self._signs.append(label)
                 layout.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addStretch(1)
         self.setWidget(body)
@@ -170,6 +173,8 @@ class EquationView(QScrollArea):
         self._matrix.set_data("", [[fmt(v) for v in row] for row in matrix])
         self._unknown.set_data("", [[f"Δ{str(i + 1).translate(subscripts)}"] for i in range(len(rhs))])
         self._rhs.set_data("", [[fmt(v)] for v in rhs])
+        for label in self._signs:
+            label.setVisible(True)
 
     def required_width(self) -> int:
         """Ширина, при которой система помещается целиком (для предела сжатия блока)."""
@@ -179,3 +184,5 @@ class EquationView(QScrollArea):
     def clear(self) -> None:
         for view in (self._matrix, self._unknown, self._rhs):
             view.set_data("", [])
+        for label in self._signs:
+            label.setVisible(False)
