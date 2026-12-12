@@ -47,7 +47,7 @@ def format_number(x) -> str:
 
 
 def parse_number(text: str) -> float | None:
-    """Число из текста (допускается запятая); None — если это не конечное число."""
+    """Число из текста (допускается запятая); None – если это не конечное число."""
     t = text.strip().replace(",", ".")
     if not t:
         return None
@@ -59,7 +59,7 @@ def parse_number(text: str) -> float | None:
 
 
 def parse_node(text: str) -> int | None:
-    """Целый номер (узла или стержня); None — если в тексте не целое число."""
+    """Целый номер (узла или стержня); None – если в тексте не целое число."""
     value = parse_number(text)
     if value is None or not value.is_integer():
         return None
@@ -81,7 +81,7 @@ def build_project(title: str, bar_rows, load_rows, support_rows) -> tuple[Projec
     issues: list[Issue] = []
     project = Project(title=title.strip())
 
-    # --- стержни ---
+    # стержни
     for i, row in enumerate(bar_rows, start=1):
         cells = [c.strip() for c in (list(row) + [""] * len(BAR_COLUMNS))[:len(BAR_COLUMNS)]]
         if not any(cells):
@@ -91,12 +91,12 @@ def build_project(title: str, bar_rows, load_rows, support_rows) -> tuple[Projec
             value = parse_number(cell)
             if value is None:
                 issues.append(Issue(ERROR, BAD_CELL,
-                                    f"Стержни, строка {i}: поле {name} — {_describe(cell)}."))
+                                    f"Стержни, строка {i}: поле {name} – {_describe(cell)}."))
                 value = math.nan
             values.append(value)
         project.bars.append(Bar(*values))
 
-    # --- нагрузки ---
+    # нагрузки
     for i, row in enumerate(load_rows, start=1):
         kind, target_text, value_text = [c.strip() for c in (list(row) + ["", "", ""])[:3]]
         if not target_text and not value_text:
@@ -112,12 +112,12 @@ def build_project(title: str, bar_rows, load_rows, support_rows) -> tuple[Projec
         ok = True
         if number is None:
             issues.append(Issue(ERROR, BAD_CELL,
-                                f"Нагрузки, строка {i}: {what} — {_describe(target_text)} "
+                                f"Нагрузки, строка {i}: {what} – {_describe(target_text)} "
                                 f"(нужно целое число)."))
             ok = False
         if value is None:
             issues.append(Issue(ERROR, BAD_CELL,
-                                f"Нагрузки, строка {i}: значение — {_describe(value_text)}."))
+                                f"Нагрузки, строка {i}: значение – {_describe(value_text)}."))
             ok = False
         if not ok:
             continue
@@ -129,7 +129,7 @@ def build_project(title: str, bar_rows, load_rows, support_rows) -> tuple[Projec
         else:
             target[number] = value
 
-    # --- опоры ---
+    # опоры
     for i, row in enumerate(support_rows, start=1):
         cell = (list(row) + [""])[0].strip()
         if not cell:
@@ -137,7 +137,7 @@ def build_project(title: str, bar_rows, load_rows, support_rows) -> tuple[Projec
         node = parse_node(cell)
         if node is None:
             issues.append(Issue(ERROR, BAD_CELL,
-                                f"Опоры, строка {i}: номер узла — {_describe(cell)} "
+                                f"Опоры, строка {i}: номер узла – {_describe(cell)} "
                                 f"(нужно целое число)."))
         else:
             project.supports.add(node)
@@ -146,7 +146,7 @@ def build_project(title: str, bar_rows, load_rows, support_rows) -> tuple[Projec
 
 
 def project_rows(project: Project):
-    """Содержимое таблиц (строки) по Project: (стержни, нагрузки, опоры)."""
+    """Содержимое таблиц по Project: (стержни, нагрузки, опоры)"""
     bar_rows = [[format_number(v) for v in (b.length, b.area, b.modulus, b.allowable)]
                 for b in project.bars]
     load_rows = ([[LOAD_FORCE, str(node), format_number(f)]

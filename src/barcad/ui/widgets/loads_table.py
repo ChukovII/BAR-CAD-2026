@@ -10,7 +10,7 @@ from .result_tables import style_table
 
 
 class LoadsTable(QWidget):
-    """Сигнал changed — при любом изменении данных (в том числе смене типа нагрузки)."""
+    """Сигнал changed – при любом изменении данных (в том числе смене типа нагрузки)."""
 
     changed = Signal()
 
@@ -22,7 +22,7 @@ class LoadsTable(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)
         tips = ["Сила в узле или погонная нагрузка на стержень",
-                "Для силы — номер узла, для погонной нагрузки — номер стержня",
+                "Для силы – номер узла, для погонной нагрузки – номер стержня",
                 "F или q; положительное значение направлено вправо (вдоль оси)"]
         for i, tip in enumerate(tips):
             header_item = self.table.horizontalHeaderItem(i)

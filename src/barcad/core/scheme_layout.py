@@ -1,4 +1,4 @@
-"""Раскладка расчётной схемы (без Qt): положения узлов и толщины стержней."""
+"""Раскладка расчётной схемы"""
 from __future__ import annotations
 
 import math
@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from .calculator import node_coordinates
 from .model import Project
 
-MIN_FRACTION = 0.06   # минимальная доля длины схемы, отводимая одному стержню
+MIN_FRACTION = 0.06   # минимальная доля длины схемы
 MIN_THICKNESS = 0.4   # относительная толщина самого тонкого стержня
 
 
 @dataclass
 class SchemeLayout:
-    node_pos: list[float]   # положение каждого узла: от 0 (левый) до 1 (правый)
+    node_pos: list[float]   # положение каждого узла
     thickness: list[float]  # относительная толщина каждого стержня: MIN_THICKNESS..1
     distorted: bool         # True, если короткие стержни пришлось увеличить
 
@@ -23,7 +23,7 @@ def _positive(x) -> bool:
 
 
 def compute_layout(project: Project) -> SchemeLayout | None:
-    """None — если схему нарисовать нельзя (нет стержней или длины некорректны)."""
+    """None – если схему нарисовать нельзя"""
     bars = project.bars
     if not bars or not all(_positive(b.length) for b in bars):
         return None
@@ -54,10 +54,7 @@ def compute_layout(project: Project) -> SchemeLayout | None:
 
 def map_x(project: Project, layout: SchemeLayout, bar_no: int, x_global: float,
           xs: list[float] | None = None) -> float:
-    """Глобальная координата точки стержня bar_no -> положение на схеме (доля от 0 до 1).
-
-    Учитывает раскладку (укороченные стержни растянуты), поэтому эпюры совпадают со схемой.
-    """
+    """Глобальная координата точки стержня, учитывает раскладку"""
     if xs is None:
         xs = node_coordinates(project)
     length = project.bars[bar_no - 1].length

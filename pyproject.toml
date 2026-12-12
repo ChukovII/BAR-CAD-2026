@@ -7,7 +7,6 @@ dependencies = ["numpy"]
 
 [project.optional-dependencies]
 ui = ["PySide6"]
-dev = ["pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

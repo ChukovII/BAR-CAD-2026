@@ -1,4 +1,4 @@
-"""Встроенные тестовые задачи (меню «Файл → Примеры»).
+"""Встроенные тестовые задачи
 
 Все задачи записаны в безразмерном виде: L = E = A = F = q = 1, а множители из условий
 (3L, 2A, 26F, 9q ...) подставлены в числа. Поэтому ответы из PDF читаются как числа:
@@ -15,7 +15,7 @@ from pathlib import Path
 from .core.model import Bar, Project
 from .core.project_file import save_project
 
-SIGMA = 1.0     # допускаемое напряжение: по указанию преподавателя во всех задачах [σ] = 1
+SIGMA = 1.0     # допускаемое напряжение
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class Example:
     project: Project
     displacements: list[float]
     axial_forces: list[list[float]]
-    note: str = ""            # источник эталона, если это не PDF преподавателя
+    note: str = ""
 
     @property
     def title(self) -> str:
@@ -32,7 +32,7 @@ class Example:
 
 
 def _bars(*pairs) -> list[Bar]:
-    """pairs: (длина, площадь); E = 1, [σ] = SIGMA."""
+    """pairs: (длина, площадь); E = 1, [σ] = SIGMA"""
     return [Bar(length=float(L), area=float(A), modulus=1.0, allowable=SIGMA) for L, A in pairs]
 
 
@@ -76,8 +76,6 @@ EXAMPLES: tuple[Example, ...] = (
                               bars=_bars((2, 2), (4, 1)), supports={1, 3},
                               distributed={1: 9.0, 2: -2.0}),
             [0, 4, 0], [[13, -5], [-5, 3]]),
-    # Задача из контрольной работы (файл KR2.json). В материалах преподавателя ответа нет,
-    # поэтому эталон получен точной арифметикой (дроби) отдельным расчётом.
     Example("kr_2", Project(title="Контрольная работа (KR2)",
                             bars=[Bar(3.0, 1.0, 1.0, 1.0), Bar(2.0, 3.0, 1.0, 1.0), Bar(3.0, 2.0, 1.0, 1.0)],
                             supports={1, 4}, forces={2: -3.0, 3: -3.0}, distributed={2: 2.0, 3: -3.0}),
@@ -97,15 +95,10 @@ def get_example(key: str) -> Example:
 
 
 def examples_dir() -> Path:
-    """Временная папка, куда пример записывается перед открытием (как обычный файл проекта).
-    Сохранить задачу в нужное место можно командой «Сохранить файл проекта как…»."""
     return Path(tempfile.gettempdir()) / "BarCAD" / "examples"
 
 
 def write_example(key: str, directory: str | Path | None = None) -> Path:
-    """Записывает пример как файл проекта (JSON) и возвращает путь к нему.
-
-    Файл каждый раз создаётся заново: пример всегда открывается в исходном виде."""
     example = get_example(key)
     folder = Path(directory) if directory is not None else examples_dir()
     folder.mkdir(parents=True, exist_ok=True)

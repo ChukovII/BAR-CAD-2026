@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -21,7 +21,7 @@ MODULE_CAPTIONS = {"pre": "1. Препроцессор", "proc": "2. Проце�
 class ShellWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"{APP_NAME} — {APP_SUBTITLE}")
+        self.setWindowTitle(f"{APP_NAME} – {APP_SUBTITLE}")
         self.resize(1280, 800)
 
         self.session = Session()
@@ -37,6 +37,11 @@ class ShellWindow(QMainWindow):
             self.stack.addWidget(page)
 
         self._build_nav()
+        self.page_actions = {"proc": self.proc.page_actions, "post": self.post.page_actions}
+        for buttons in self.page_actions.values():
+            for button in buttons:
+                self.actions_row.addWidget(button)
+                button.setVisible(False)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -80,13 +85,17 @@ class ShellWindow(QMainWindow):
             self.nav_buttons[key] = button
             row.addWidget(button)
         row.addStretch(1)
+        self.actions_row = QHBoxLayout()                  # кнопки текущей страницы (расчёт, отчёт)
+        self.actions_row.setSpacing(8)
+        row.addLayout(self.actions_row)
+        row.addSpacing(16)
         self.project_label = QLabel()
         self.project_label.setObjectName("projectName")
         row.addWidget(self.project_label)
 
     def _add_action(self, menu, text, slot, shortcut=None) -> QAction:
         action = QAction(text, self)
-        if shortcut:
+        if shortcut is not None:
             action.setShortcut(QKeySequence(shortcut))
         action.triggered.connect(lambda checked=False: slot())
         menu.addAction(action)
@@ -106,12 +115,17 @@ class ShellWindow(QMainWindow):
                              lambda key=example.key: self.open_example(key))
         file_menu.addSeparator()
         self._add_action(file_menu, "Открыть файл проекта…", self.open_project, "Ctrl+O")
-        self.save_action = self._add_action(file_menu, "Сохранить файл проекта как…",
-                                            self.save_project, "Ctrl+S")
+        self.save_quick_action = self._add_action(file_menu, "Сохранить", self.save_project_quick,
+                                                  "Ctrl+S")
+        self.save_action = self._add_action(file_menu, "Сохранить файл проекта как…", self.save_project,
+                                            "Ctrl+Shift+S")
         file_menu.addSeparator()
-        self._add_action(file_menu, "Главное меню", lambda: self.show_module("home"), "Ctrl+M")
-        self._add_action(file_menu, "Назад (на предыдущий шаг)", self.go_back, "Esc")
+        self._add_action(file_menu, "Главное меню", lambda: self.show_module("home"), "Alt+Home")
         self._add_action(file_menu, "Выход", self.close, "Ctrl+Q")
+        # Alt+Left – на предыдущий шаг (постпроцессор → процессор → препроцессор → главное меню).
+        # Esc приложение само не обрабатывает: он закрывает диалоги, меню и редакторы ячеек.
+        back = QShortcut(QKeySequence("Alt+Left"), self)
+        back.activated.connect(self.go_back)
 
         data_menu = self.menuBar().addMenu("&Данные")
         self.check_action = self._add_action(data_menu, "Проверить данные", self.pre.refresh, "F5")
@@ -120,8 +134,8 @@ class ShellWindow(QMainWindow):
     BACK_STEPS = {"post": "proc", "proc": "pre", "pre": "home"}
 
     def go_back(self) -> None:
-        """Esc: постпроцессор → процессор → препроцессор → главное меню. Пока в таблице открыт
-        редактор ячейки, Esc отменяет правку и страницу не меняет."""
+        """Alt+Left: постпроцессор → процессор → препроцессор → главное меню. Пока в таблице
+        открыт редактор ячейки, страница не меняется."""
         editor = QApplication.focusWidget()
         if (isinstance(editor, QLineEdit) and editor.parentWidget() is not None
                 and isinstance(editor.parentWidget().parentWidget(), QAbstractItemView)):
@@ -153,10 +167,14 @@ class ShellWindow(QMainWindow):
 
     def _update_nav(self) -> None:
         self.nav.setVisible(self._current != "home")
+        for page, buttons in self.page_actions.items():
+            for button in buttons:
+                button.setVisible(page == self._current)
         for key, button in self.nav_buttons.items():
             button.setChecked(key == self._current)
         on_pre = self._current == "pre"
         self.save_action.setEnabled(on_pre)
+        self.save_quick_action.setEnabled(on_pre)
         self.check_action.setEnabled(on_pre)
 
     def _on_project_changed(self) -> None:
@@ -203,8 +221,15 @@ class ShellWindow(QMainWindow):
         self.pre.open_project()
 
     def save_project(self) -> None:
+        """Ctrl+Shift+S: сохранить проект в выбранный файл."""
         if self._current == "pre":
             self.pre.save_project_file()
+
+    def save_project_quick(self) -> None:
+        """Ctrl+S: записать текущие изменения в открытый файл проекта (без вопросов о пути);
+        если у проекта ещё нет своего файла, ведёт себя как «Сохранить как…»."""
+        if self._current == "pre":
+            self.pre.save_project_file(ask_path=False)
 
     def _show_message(self, text: str, timeout: int) -> None:
         self.statusBar().showMessage(text, timeout)

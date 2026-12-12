@@ -1,4 +1,4 @@
-"""Таблица стилей Qt (QSS). Цвета подставляются из tokens, без жёстко записанных значений."""
+"""Таблица стилей Qt (QSS). Цвета подставляются из tokens, без жёстко записанных значений"""
 from __future__ import annotations
 
 from string import Template
@@ -44,8 +44,7 @@ QLabel#projectName { color: $TEXT; font-weight: 600; }
 QLabel#hint { color: $TEXT2; font-size: 12px; }
 QFrame#sectionBox { background: $SURFACE; border: 1px solid $BORDER; border-radius: 8px; }
 QFrame#sectionBox QLabel { background: transparent; }
-QPushButton#danger:hover { background: $ERR_BG; border-color: $ERR; color: $ERR; }
-QPushButton#danger:pressed { background: $ERR_BG; border-color: $ERR; color: $ERR; }
+QPushButton#danger[hot="true"], QPushButton#danger:pressed { background: $ERR_BG; border-color: $ERR; color: $ERR; }
 
 /* --- верхняя панель навигации ----------------------------------------------- */
 QWidget#navBar { background: $BG; border-bottom: 1px solid $BORDER; }
@@ -129,14 +128,14 @@ def color_map() -> dict[str, str]:
 
 
 def chevron_svg() -> str:
-    """Стрелка выпадающих списков (QSS не умеет рисовать её сам, ему нужна картинка)."""
+    """Стрелка выпадающих списков"""
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">'
             f'<path d="M1.5 3.5 L5 7 L8.5 3.5" fill="none" stroke="{tokens.TEXT2}" '
             'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
 
 def build_qss(arrow_path: str) -> str:
-    """Готовая таблица стилей; arrow_path — путь к файлу стрелки (с прямыми слэшами)."""
+    """Готовая таблица стилей"""
     values = color_map()
     values["ARROW"] = arrow_path
     return _QSS.substitute(values)

@@ -9,7 +9,7 @@ from .model import Project
 ERROR = "error"
 WARNING = "warning"
 
-# Коды сообщений (удобно проверять в тестах и подсвечивать в интерфейсе)
+# Коды сообщений
 NO_BARS = "NO_BARS"
 BAD_NUMBER = "BAD_NUMBER"
 NOT_POSITIVE = "NOT_POSITIVE"
@@ -23,7 +23,7 @@ FORCE_AT_SUPPORT = "FORCE_AT_SUPPORT"
 
 @dataclass(frozen=True)
 class Issue:
-    severity: str   # ERROR или WARNING
+    severity: str   # ERROR/WARNING
     code: str
     message: str
 
@@ -49,7 +49,6 @@ def has_errors(issues: list[Issue]) -> bool:
 
 
 def diagnose(project: Project) -> list[Issue]:
-    """Проверяет данные и возвращает список замечаний (пустой — всё в порядке)."""
     issues: list[Issue] = []
 
     if not project.bars:
@@ -57,7 +56,7 @@ def diagnose(project: Project) -> list[Issue]:
 
     n = project.n_nodes
 
-    # --- стержни ---------------------------------------------------------
+    # стержни
     positive_fields = [
         ("length", "длина L"),
         ("area", "площадь сечения A"),
@@ -74,7 +73,7 @@ def diagnose(project: Project) -> list[Issue]:
                 issues.append(Issue(ERROR, NOT_POSITIVE,
                                     f"Стержень {i}: {label} должна быть положительной (задано {value})."))
 
-    # --- узловые силы ----------------------------------------------------
+    # сосредоточенные силы
     for node, f in project.forces.items():
         if not _is_node(node) or not 1 <= node <= n:
             issues.append(Issue(ERROR, FORCE_NODE_RANGE,
@@ -83,7 +82,7 @@ def diagnose(project: Project) -> list[Issue]:
             issues.append(Issue(ERROR, BAD_NUMBER,
                                 f"Узел {node!r}: сила F не является конечным числом."))
 
-    # --- погонные нагрузки -----------------------------------------------
+    # погонные нагрузки
     for bar_no, q in project.distributed.items():
         if not _is_node(bar_no) or not 1 <= bar_no <= project.n_bars:
             issues.append(Issue(ERROR, DIST_BAR_RANGE,
@@ -93,7 +92,7 @@ def diagnose(project: Project) -> list[Issue]:
             issues.append(Issue(ERROR, BAD_NUMBER,
                                 f"Стержень {bar_no!r}: погонная нагрузка q не является конечным числом."))
 
-    # --- опоры -----------------------------------------------------------
+    # опоры
     valid_supports = set()
     bad_support_found = False
     for node in project.supports:
@@ -111,7 +110,7 @@ def diagnose(project: Project) -> list[Issue]:
                    "задача не имеет единственного решения.")
         issues.append(Issue(ERROR, NO_SUPPORTS, msg))
 
-    # --- предупреждения --------------------------------------------------
+    # предупреждения
     for node, f in project.forces.items():
         if node in valid_supports and _is_number(f) and f != 0:
             issues.append(Issue(WARNING, FORCE_AT_SUPPORT,

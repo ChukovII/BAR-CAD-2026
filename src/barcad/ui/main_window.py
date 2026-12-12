@@ -42,7 +42,7 @@ class MainWindow(QMainWindow):
         self._build_menu()
         self._load_into_ui(sample_project())
 
-    # --- построение интерфейса ---------------------------------------------
+    # построение интерфейса
     def _build_ui(self) -> None:
         self.title_edit = QLineEdit()
         self.title_edit.setPlaceholderText("Название задачи")
@@ -121,7 +121,7 @@ class MainWindow(QMainWindow):
         data_menu = self.menuBar().addMenu("&Данные")
         self._add_action(data_menu, "Проверить данные", self._refresh, "F5")
 
-    # --- обновление схемы и диагностики -------------------------------------
+    # обновление схемы и диагностики
     def _schedule_refresh(self) -> None:
         self._timer.start()
 

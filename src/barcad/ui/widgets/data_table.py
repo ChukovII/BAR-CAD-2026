@@ -9,10 +9,10 @@ from .result_tables import style_table
 
 
 class DataTable(QWidget):
-    """Таблица строк-текстов. Сигнал changed — при любом изменении данных.
+    """Таблица строк-текстов. Сигнал changed – при любом изменении данных.
 
-    remove_handler — своя функция для кнопки «Удалить» (если нужна особая логика);
-    extra_buttons — список пар (подпись, функция) для дополнительных кнопок.
+    remove_handler – своя функция для кнопки «Удалить» (если нужна особая логика);
+    extra_buttons – список пар (подпись, функция) для дополнительных кнопок.
     """
 
     changed = Signal()
@@ -92,7 +92,7 @@ class DataTable(QWidget):
         self.changed.emit()
 
     def selected_rows(self) -> list[int]:
-        """Индексы выбранных строк (если выбора нет — текущая строка, если она есть)."""
+        """Индексы выбранных строк (если выбора нет – текущая строка, если она есть)."""
         selected = {index.row() for index in self.table.selectedIndexes()}
         if not selected and self.table.currentRow() >= 0:
             selected = {self.table.currentRow()}

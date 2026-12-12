@@ -28,7 +28,7 @@ class _Handle(QSplitterHandle):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(GRIP_COLOR)
             cx, cy = rect.center().x(), rect.center().y()
-            for k in (-6, 0, 6):                     # три точки посередине — «ручка»
+            for k in (-6, 0, 6):                     # три точки посередине – «ручка»
                 dx, dy = (0, k) if horizontal else (k, 0)
                 painter.drawEllipse(QRectF(cx + dx - 1.5, cy + dy - 1.5, 3.0, 3.0))
         finally:

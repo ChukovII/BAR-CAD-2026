@@ -20,20 +20,20 @@ from .widgets.result_tables import cell, format_result, read_only_table
 BALANCE_TOLERANCE = 1e-9
 SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 EXTRA_NOTE = ("Дополнительно. Процессор решает систему уравнений равновесия узлов [A]{Δ} = {b}: "
-              "[A] — глобальная матрица реакций, {b} — вектор нагрузок. По ТЗ результатом расчёта "
+              "[A] – глобальная матрица реакций, {b} – вектор нагрузок. По ТЗ результатом расчёта "
               "является вектор Δ; матрица, нагрузки и реакции опор показаны, чтобы расчёт можно было "
               "проверить вручную (сумма реакций и нагрузок должна быть нулевой).")
 
 
 def deltas_line(displacements) -> str:
-    """«Δ₁ = 0;  Δ₂ = 0.75; ...» — как в ответах учебных задач."""
+    """«Δ₁ = 0;  Δ₂ = 0.75; ...» – как в ответах учебных задач."""
     return ";   ".join(f"Δ{str(i + 1).translate(SUBSCRIPTS)} = {format_result(v)}"
                        for i, v in enumerate(displacements))
 
 
 MIN_TABLE_WIDTH = 420          # меньше таблица узлов не сжимается
 MIN_EQUATION_WIDTH = 300       # меньше блок системы уравнений не сжимается (уточняется по размеру матрицы)
-MAX_EQUATION_MIN = 760         # но для очень большой матрицы предел не превышает этого, дальше — прокрутка
+MAX_EQUATION_MIN = 760         # но для очень большой матрицы предел не превышает этого, дальше – прокрутка
 
 
 def _group(title: str, widget: QWidget, name: str = "") -> QGroupBox:
@@ -56,20 +56,18 @@ class ProcessorPage(QWidget):
 
         self.calc_button = QPushButton("Выполнить расчёт")
         self.calc_button.setObjectName("primary")
-        self.calc_button.setMinimumHeight(38)
+        self.calc_button.setMinimumHeight(34)
+        self.calc_button.setToolTip("Выполнить расчёт")
         self.calc_button.clicked.connect(lambda checked=False: self.calculate())
         self.save_button = QPushButton("Сохранить результаты…")
-        self.save_button.setMinimumHeight(38)
+        self.save_button.setMinimumHeight(34)
         self.save_button.clicked.connect(lambda checked=False: self.save_results())
 
-        header = QHBoxLayout()
-        header.addStretch(1)
-        header.addWidget(self.calc_button)
-        header.addWidget(self.save_button)
+        self.page_actions = [self.calc_button, self.save_button]   # кнопки показываются в верхней панели
 
         # блок 1: общая таблица по узлам с выражениями Δ под ней; справа система уравнений
         self.nodes_table = read_only_table(
-            ["Узел", "x — координата", "Опора", "Δ — перемещение", "{b} — нагрузка", "R — реакция опоры"],
+            ["Узел", "x – координата", "Опора", "Δ – перемещение", "{b} – нагрузка", "R – реакция опоры"],
             ["", "Координата узла вдоль оси", "Есть ли в узле жёсткая опора", "Перемещение узла",
              "Узловая сила плюс половины погонных нагрузок соседних стержней",
              "Сила, с которой опора действует на конструкцию"])
@@ -122,7 +120,6 @@ class ProcessorPage(QWidget):
         status.addWidget(self.log_label, 2)
 
         layout = QVBoxLayout(self)
-        layout.addLayout(header)
         layout.addWidget(main, 1)
         layout.addLayout(status)
 
@@ -134,7 +131,7 @@ class ProcessorPage(QWidget):
     def refresh(self) -> None:
         """Обновляет страницу по текущему состоянию сессии."""
         ok, message = self.session.processor_status()
-        name = self.session.path.name if self.session.path is not None else "—"
+        name = self.session.path.name if self.session.path is not None else "–"
         self.calc_button.setEnabled(ok)
         results = self.session.results
         self.save_button.setEnabled(results is not None)
@@ -174,13 +171,13 @@ class ProcessorPage(QWidget):
         self.delta_text.setText(deltas_line(results.displacements))
         self.displacement_view.set_data(project, results.displacements)
         self.equation.set_data(results.matrix, results.rhs, format_result)
-        # предел сжатия: матрица всегда видна целиком (для огромных систем — не больше MAX_EQUATION_MIN)
+        # предел сжатия: матрица всегда видна целиком (для огромных систем – не больше MAX_EQUATION_MIN)
         self.equation_box.setMinimumWidth(min(self.equation.required_width() + 24, MAX_EQUATION_MIN))
 
         error = results.equilibrium_error
         verdict = "выполнена" if error <= BALANCE_TOLERANCE else "НЕ выполнена"
         self.balance_label.setText(f"Проверка равновесия (сумма реакций и нагрузок должна быть "
-                                   f"нулевой): относительная невязка {error:.2e} — {verdict}.")
+                                   f"нулевой): относительная невязка {error:.2e} – {verdict}.")
 
     # --- действия ------------------------------------------------------------------
     def calculate(self) -> None:

@@ -35,6 +35,15 @@ COLOR_OK = QColor(T.OK)
 SYMBOLS = {"N": "N", "sigma": "σ", "u": "u"}
 
 
+def _point_tip(v) -> str:
+    """Подсказка к точке графика: где она и значения всех трёх компонент."""
+    return (f"Стержень {v.bar}, x = {format_result(v.x_local)}\n"
+            f"X = {format_result(v.x_global)}\n"
+            f"N = {format_result(v.n)}\n"
+            f"σ = {format_result(v.sigma)}\n"
+            f"u = {format_result(v.u)}")
+
+
 class PostprocessorPage(QWidget):
     message = Signal(str, int)
 
@@ -45,13 +54,11 @@ class PostprocessorPage(QWidget):
         self._ranges: dict[str, tuple[float, float]] = {}
         self._section_found: list = []
 
-        report_button = QPushButton("Сохранить отчёт…")
-        report_button.setObjectName("primary")
-        report_button.setMinimumHeight(36)
-        report_button.clicked.connect(lambda checked=False: self.save_report())
-        header = QHBoxLayout()
-        header.addStretch(1)
-        header.addWidget(report_button)
+        self.report_button = QPushButton("Сохранить отчёт…")
+        self.report_button.setObjectName("primary")
+        self.report_button.setMinimumHeight(34)
+        self.report_button.clicked.connect(lambda checked=False: self.save_report())
+        self.page_actions = [self.report_button]                   # кнопка показывается в верхней панели
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_tables_tab(), "Таблицы")
@@ -63,13 +70,12 @@ class PostprocessorPage(QWidget):
         self.tabs.addTab(self.analysis_view, "Анализ")
 
         layout = QVBoxLayout(self)
-        layout.addLayout(header)
         layout.addWidget(self.tabs, 1)
 
     # --- построение вкладок --------------------------------------------------------
     def _build_tables_tab(self) -> QWidget:
         self.nodes_table = read_only_table(
-            ["Узел", "x", "Δ — перемещение", "R — реакция опоры"],
+            ["Узел", "x", "Δ – перемещение", "R – реакция опоры"],
             ["", "Координата узла вдоль оси", "Перемещение узла (результат процессора)",
              "Сила, с которой опора действует на конструкцию"])
         self.bars_table = read_only_table(
@@ -80,7 +86,7 @@ class PostprocessorPage(QWidget):
              "Напряжение σ = N/A в конце", "Наибольшее по модулю напряжение в стержне",
              "Допускаемое напряжение",
              "Коэффициент запаса прочности n = [σ]/|σ|max: во сколько раз напряжение может "
-             "вырасти до допускаемого. n ≥ 1 — прочность обеспечена, n < 1 — нет",
+             "вырасти до допускаемого. n ≥ 1 – прочность обеспечена, n < 1 – нет",
              "Условие прочности |σ|max ≤ [σ]"])
         self.nodes_table.setMinimumWidth(MIN_NODES_WIDTH)
         self.bars_table.setMinimumWidth(MIN_BARS_WIDTH)
@@ -268,7 +274,7 @@ class PostprocessorPage(QWidget):
             return
         d = results.displacements
         self._analysis = analyze(project, d, results.equilibrium_error)
-        name = self.session.path.name if self.session.path else "—"
+        name = self.session.path.name if self.session.path else "–"
 
         xs = node_coordinates(project)
         self.nodes_table.setRowCount(len(d))
@@ -309,7 +315,7 @@ class PostprocessorPage(QWidget):
         self.section_table.setRowCount(0)
         self.section_note.setText("")
         self._update_section_plot([])
-        self._show_step()               # если шаг уже введён — пересчитать таблицу по новым результатам
+        self._show_step()               # если шаг уже введён – пересчитать таблицу по новым результатам
 
     def _update_plot(self) -> None:
         project, results = self.session.project, self.session.results
@@ -320,7 +326,7 @@ class PostprocessorPage(QWidget):
         sample = sample_bar(project, results.displacements, bar_no, 101)
         self.plot.set_series([(s.x_local, s.component(component)) for s in sample],
                              f"{COMPONENT_NAMES[component]}, стержень {bar_no}",
-                             "x — локальная координата стержня", SYMBOLS[component],
+                             "x – локальная координата стержня", SYMBOLS[component],
                              y_range=self._ranges.get(component))
 
     # --- сечение ------------------------------------------------------------------
@@ -336,10 +342,10 @@ class PostprocessorPage(QWidget):
             curve.extend((v.x_global, v.component(component))
                          for v in sample_bar(project, results.displacements, bar_no, 61))
         self.section_plot.set_series(curve, f"{COMPONENT_NAMES[component]} по длине конструкции",
-                                     "X — глобальная координата", SYMBOLS[component],
+                                     "X – глобальная координата", SYMBOLS[component],
                                      y_range=self._ranges.get(component))
         self.section_plot.set_overlay([(v.x_global, v.component(component)) for v in found],
-                                      node_coordinates(project))
+                                      node_coordinates(project), [_point_tip(v) for v in found])
 
     def _fill_sections(self, found, note: str = "") -> None:
         self._update_section_plot(found)
@@ -404,8 +410,8 @@ class PostprocessorPage(QWidget):
         length = format_result(project.bars[bar_index].length)
         self.global_edit.setPlaceholderText(f"от 0 до {total}")
         self.local_edit.setPlaceholderText(f"от 0 до {length}")
-        self.global_hint.setText(f"X глобальная — по всей конструкции: от 0 до {total}.")
-        self.local_hint.setText(f"x локальная — по конкретному стержню (стержень {bar_index + 1}): "
+        self.global_hint.setText(f"X глобальная – по всей конструкции: от 0 до {total}.")
+        self.local_hint.setText(f"x локальная – по конкретному стержню (стержень {bar_index + 1}): "
                                 f"от 0 до {length}.")
         lines = []
         if len(project.bars) <= 8:
@@ -464,14 +470,15 @@ class PostprocessorPage(QWidget):
             curve.extend((x_of(v), v.component(component))
                          for v in sample_bar(project, results.displacements, bar_no, 101))
         if whole:
-            guides, x_label = node_coordinates(project), "X — глобальная координата"
+            guides, x_label = node_coordinates(project), "X – глобальная координата"
             title = f"{COMPONENT_NAMES[component]}, шаг {text}"
         else:
-            guides, x_label = [0.0, project.bars[index - 1].length], "x — локальная координата стержня"
+            guides, x_label = [0.0, project.bars[index - 1].length], "x – локальная координата стержня"
             title = f"{COMPONENT_NAMES[component]}, стержень {index}, шаг {text}"
         self.step_plot.set_series(curve, title, x_label, SYMBOLS[component],
                                   y_range=self._ranges.get(component))
-        self.step_plot.set_overlay([(x_of(v), v.component(component)) for v in found], guides)
+        self.step_plot.set_overlay([(x_of(v), v.component(component)) for v in found], guides,
+                                   [_point_tip(v) for v in found])
 
     # --- отчёт --------------------------------------------------------------------
     def save_report(self) -> None:

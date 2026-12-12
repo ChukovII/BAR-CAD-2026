@@ -25,8 +25,8 @@ class BadValuesStillOpenTests(unittest.TestCase):
         rows = forms.project_rows(p)                       # раньше здесь падало
         _, issues = forms.build_project("", *rows)
         text = " | ".join(i.message for i in issues)
-        self.assertIn("поле L — не заполнено", text)
-        self.assertIn("поле A — «abc» не является числом", text)
+        self.assertIn("поле L – не заполнено", text)
+        self.assertIn("поле A – «abc» не является числом", text)
         self.assertTrue(has_errors(issues))
 
     def test_nan_literal_in_file(self):

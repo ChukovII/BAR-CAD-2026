@@ -1,4 +1,4 @@
-"""Математика для графиков и эпюр (без Qt)."""
+"""Математика для графиков и эпюр"""
 from __future__ import annotations
 
 import math
@@ -7,13 +7,8 @@ import math
 def _sign(v: float) -> int:
     return (v > 0) - (v < 0)
 
-
+# Делит ломаную на участки одного знака
 def split_by_sign(points: list[tuple[float, float]]) -> list[tuple[int, list[tuple[float, float]]]]:
-    """Делит ломаную на участки одного знака (для раскраски эпюры).
-
-    В точках пересечения нуля добавляются точки (x, 0), поэтому каждый участок опирается
-    на базовую линию. Возвращает список (знак, точки); знак 0 — участок целиком нулевой.
-    """
     runs: list[tuple[int, list[tuple[float, float]]]] = []
     current: list[tuple[float, float]] = []
     current_sign = 0
@@ -24,14 +19,14 @@ def split_by_sign(points: list[tuple[float, float]]) -> list[tuple[int, list[tup
         if previous is not None:
             px, pv = previous
             ps = _sign(pv)
-            if ps != 0 and s != 0 and ps != s:                    # пересечение нуля между точками
+            if ps != 0 and s != 0 and ps != s:
                 xc = px + pv / (pv - v) * (x - px)
                 current.append((xc, 0.0))
                 runs.append((current_sign, current))
                 current = [(xc, 0.0)]
                 current_sign = s
             elif ps == 0 and s != 0 and current_sign != 0 and s != current_sign:
-                runs.append((current_sign, current))              # прошли ровно через ноль
+                runs.append((current_sign, current))
                 current = [previous]
                 current_sign = s
         if current_sign == 0 and s != 0:
@@ -43,7 +38,6 @@ def split_by_sign(points: list[tuple[float, float]]) -> list[tuple[int, list[tup
 
 
 def nice_step(lo: float, hi: float, target: int = 6) -> float:
-    """«Красивый» шаг отметок (1, 2, 2.5, 5 · 10^k) для диапазона [lo, hi]."""
     raw = (hi - lo) / max(target - 1, 1)
     magnitude = 10 ** math.floor(math.log10(raw))
     for factor in (1, 2, 2.5, 5, 10):
@@ -53,7 +47,6 @@ def nice_step(lo: float, hi: float, target: int = 6) -> float:
 
 
 def nice_ticks(lo: float, hi: float, target: int = 6) -> list[float]:
-    """«Красивые» отметки оси в диапазоне [lo, hi]."""
     if hi < lo:
         lo, hi = hi, lo
     if hi == lo or not (math.isfinite(lo) and math.isfinite(hi)):
@@ -65,8 +58,6 @@ def nice_ticks(lo: float, hi: float, target: int = 6) -> list[float]:
 
 
 def nice_bounds(lo: float, hi: float, target: int = 6) -> tuple[float, float]:
-    """Границы оси, кратные «красивому» шагу, с обязательным включением нуля.
-    Верх оси выше максимума не более чем на один шаг, и ось заканчивается на отметке."""
     lo, hi = min(lo, 0.0), max(hi, 0.0)
     if hi - lo < 1e-300:
         return -1.0, 1.0
@@ -75,7 +66,6 @@ def nice_bounds(lo: float, hi: float, target: int = 6) -> tuple[float, float]:
 
 
 def clamp_window(lo: float, hi: float, full_lo: float, full_hi: float) -> tuple[float, float]:
-    """Сдвигает окно [lo, hi] так, чтобы оно не выходило за [full_lo, full_hi]."""
     width = hi - lo
     if width >= full_hi - full_lo:
         return full_lo, full_hi
@@ -88,11 +78,6 @@ def clamp_window(lo: float, hi: float, full_lo: float, full_hi: float) -> tuple[
 
 def zoom_range(lo: float, hi: float, anchor: float, factor: float, full_lo: float, full_hi: float,
                max_zoom: float) -> tuple[float, float]:
-    """Новое окно оси при масштабировании колёсиком: точка anchor остаётся на месте.
-
-    factor > 1 приближает, factor < 1 отдаляет. Окно не шире полного диапазона и не уже
-    1/max_zoom от него (ограничитель масштаба).
-    """
     full = full_hi - full_lo
     if full <= 0 or factor <= 0 or hi <= lo:
         return lo, hi
@@ -103,26 +88,17 @@ def zoom_range(lo: float, hi: float, anchor: float, factor: float, full_lo: floa
 
 
 def pan_range(lo: float, hi: float, shift: float, full_lo: float, full_hi: float) -> tuple[float, float]:
-    """Сдвиг окна оси (перетаскивание) в пределах полного диапазона."""
     return clamp_window(lo + shift, hi + shift, full_lo, full_hi)
 
 
 def _interpolate(run_px: list[tuple[float, float]], x: float) -> float:
-    """Значение ломаной (x по возрастанию) в точке x."""
     for (x0, y0), (x1, y1) in zip(run_px, run_px[1:]):
         if x0 <= x <= x1:
             return y0 if x1 == x0 else y0 + (y1 - y0) * (x - x0) / (x1 - x0)
     return run_px[-1][1] if x > run_px[-1][0] else run_px[0][1]
 
-
-def hatch_segments(run_px: list[tuple[float, float]], base_y: float, spacing: float,
-                   origin: float = 0.0) -> list[tuple[float, float, float]]:
-    """Вертикальная штриховка участка эпюры.
-
-    run_px — точки кривой в пикселях (x по возрастанию), base_y — линия нуля. Штрихи стоят
-    в точках origin + k·spacing (общая сетка для всех участков), возвращаются тройки
-    (x, y_базовой_линии, y_кривой). Штрихи нулевой длины пропускаются.
-    """
+# Вертикальная штриховка участка эпюры
+def hatch_segments(run_px: list[tuple[float, float]], base_y: float, spacing: float, origin: float = 0.0) -> list[tuple[float, float, float]]:
     if len(run_px) < 2 or spacing <= 0:
         return []
     x_min, x_max = run_px[0][0], run_px[-1][0]

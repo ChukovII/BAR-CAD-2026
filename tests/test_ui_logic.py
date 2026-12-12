@@ -73,7 +73,7 @@ class FormsTests(unittest.TestCase):
             [["1.5"]])
         text = " | ".join(i.message for i in issues)
         self.assertIn("Стержни, строка 2: поле L", text)
-        self.assertIn("Стержни, строка 2: поле [σ] — не заполнено", text)
+        self.assertIn("Стержни, строка 2: поле [σ] – не заполнено", text)
         self.assertIn("Нагрузки, строка 1: номер узла", text)
         self.assertIn("Нагрузки, строка 2: значение", text)
         self.assertIn("Нагрузки, строка 4: для узла 3 сила уже задана", text)

@@ -1,9 +1,9 @@
-"""Процессор: расчёт вектора перемещений Δ методом перемещений.
+"""Процессор
 
 Система уравнений равновесия узлов: [A]{Δ} = {b}.
-  [A] — глобальная матрица реакций (трёхдиагональная): вклад стержня p равен
+  [A] – глобальная матрица реакций (трёхдиагональная): вклад стержня p равен
         (E·A/L)·[[1, -1], [-1, 1]] в строки и столбцы узлов p и p+1;
-  {b} — вектор нагрузок: узловые силы F_j плюс эквивалентные узловые нагрузки от
+  {b} – вектор нагрузок: узловые силы F_j плюс эквивалентные узловые нагрузки от
         погонной нагрузки q (по q·L/2 на каждый конец стержня).
 Узлы с опорами имеют Δ = 0. Неизвестные Δ в остальных узлах находятся из уравнений
 равновесия свободных узлов (строки и столбцы опорных узлов исключаются), а реакции опор
@@ -20,7 +20,7 @@ from ..core.model import Project
 
 
 class ProcessorError(Exception):
-    """Расчёт невозможен; issues — замечания диагностики (если причина в данных)."""
+    """Расчёт невозможен; issues – замечания диагностики"""
 
     def __init__(self, message: str, issues: list[Issue] | None = None):
         super().__init__(message)
@@ -29,15 +29,15 @@ class ProcessorError(Exception):
 
 @dataclass
 class SolverResult:
-    displacements: list[float]       # Δ_i, i = 1..n (по узлам)
-    reactions: dict[int, float]      # узел с опорой -> реакция R (сила со стороны опоры)
+    displacements: list[float]       # Δ_i, i = 1..n
+    reactions: dict[int, float]      # узел с опорой -> реакция R
     matrix: list[list[float]]        # глобальная матрица [A], n x n
     rhs: list[float]                 # вектор нагрузок {b}
     equilibrium_error: float         # относительная невязка равновесия: |ΣR + Σb| / Σ(|R| + |b|)
 
 
 def assemble(project: Project) -> tuple[np.ndarray, np.ndarray]:
-    """Собирает глобальную матрицу [A] и вектор нагрузок {b} (до учёта опор)."""
+    """Собирает глобальную матрицу [A] и вектор нагрузок {b}"""
     n = project.n_nodes
     matrix = np.zeros((n, n))
     rhs = np.zeros(n)
@@ -56,7 +56,7 @@ def assemble(project: Project) -> tuple[np.ndarray, np.ndarray]:
 
 
 def solve(project: Project) -> SolverResult:
-    """Выполняет расчёт. Данные повторно проверяются диагностикой (файлу не доверяем)."""
+    """Выполняет расчёт. Данные повторно проверяются диагностикой"""
     issues = diagnose(project)
     if has_errors(issues):
         errors = [i for i in issues if i.is_error]

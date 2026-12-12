@@ -1,4 +1,4 @@
-"""Применение темы к QApplication: палитра, шрифт и таблица стилей."""
+"""Применение темы к QApplication: палитра, шрифт и таблица стилей"""
 from __future__ import annotations
 
 import tempfile
@@ -15,7 +15,6 @@ FONT_SIZE = 10
 
 
 def build_palette() -> QPalette:
-    """Палитра нужна не только QSS: самописные виджеты (схема, графики, эпюры) рисуют по ней."""
     palette = QPalette()
     roles = QPalette.ColorRole
     for role, color in (

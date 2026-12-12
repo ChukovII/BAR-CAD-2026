@@ -1,7 +1,7 @@
-"""Постпроцессор: компоненты НДС по вектору перемещений Δ.
+"""Постпроцессор
 
-Для стержня p длиной L с жёсткостью EA, узловыми перемещениями U1 (узел p) и U2 (узел p+1)
-и погонной нагрузкой q (локальная координата x от 0 до L, направление вдоль оси):
+Для стержня p длиной L с жёсткостью EA, узловыми перемещениями U1 и U2
+и погонной нагрузкой q:
     N(x) = EA·(U2 − U1)/L + q·(L/2 − x)
     σ(x) = N(x)/A
     u(x) = U1 + (U2 − U1)·x/L + q·(L·x − x²)/(2·EA)
@@ -40,7 +40,6 @@ def _check(project: Project, displacements) -> None:
 
 
 def values_at(project: Project, displacements, bar_no: int, x: float) -> SectionValues:
-    """Компоненты НДС в сечении стержня bar_no на расстоянии x от его начала."""
     _check(project, displacements)
     if not 1 <= bar_no <= project.n_bars:
         raise ValueError(f"Нет стержня {bar_no} (стержней: {project.n_bars}).")
@@ -59,7 +58,6 @@ def values_at(project: Project, displacements, bar_no: int, x: float) -> Section
 
 
 def sample_bar(project: Project, displacements, bar_no: int, points: int = 51) -> list[SectionValues]:
-    """Значения в равноотстоящих сечениях стержня (для графиков)."""
     if points < 2:
         raise ValueError("Нужно хотя бы две точки.")
     length = project.bars[bar_no - 1].length
@@ -67,22 +65,16 @@ def sample_bar(project: Project, displacements, bar_no: int, points: int = 51) -
             for i in range(points)]
 
 
-MIN_STEP = 0.05             # самый мелкий шаг просмотра: 0.01 и меньше не нужны и засоряют таблицу
-MAX_STEP_POINTS = 200       # не больше точек на один стержень при просмотре с заданным шагом
+MIN_STEP = 0.05             # минимальный шаг просмотра
+MAX_STEP_POINTS = 200       # не больше точек на один стержень
 
 
 def min_step_for(length: float) -> float:
-    """Наименьший допустимый шаг для стержня данной длины."""
     return max(MIN_STEP, length / (MAX_STEP_POINTS - 2))
 
 
 def sample_bar_step(project: Project, displacements, bar_no: int, step: float) -> list[SectionValues]:
-    """Значения в сечениях стержня с постоянным шагом step от его начала.
-
-    Точки: x = 0, step, 2·step, … ; конец стержня (x = L) включается всегда, даже если шаг на
-    длину не делится нацело (тогда последний интервал короче). Шаг не меньше MIN_STEP и не
-    такой, чтобы на стержне вышло больше MAX_STEP_POINTS точек.
-    """
+    """Значения в сечениях стержня с постоянным шагом step"""
     if not step > 0 or math.isinf(step):
         raise ValueError("Шаг должен быть положительным числом.")
     _check(project, displacements)
@@ -105,8 +97,7 @@ def sample_bar_step(project: Project, displacements, bar_no: int, step: float) -
 
 
 def sections_at_global(project: Project, displacements, x_global: float) -> list[SectionValues]:
-    """Сечение по глобальной координате. В узле между стержнями вернёт два значения
-    (конец левого и начало правого стержня): там возможен скачок N из-за узловой силы."""
+    """Сечение по глобальной координате"""
     _check(project, displacements)
     xs = node_coordinates(project)
     total = xs[-1]
@@ -125,7 +116,7 @@ def sections_at_global(project: Project, displacements, x_global: float) -> list
 def epure_series(project: Project, displacements, component: str,
                  points: int = 41) -> list[list[tuple[float, float]]]:
     """Для каждого стержня список точек (x_глобальная, значение) для эпюры компоненты.
-    N и σ линейны по x, а u линейна только без погонной нагрузки: там хватает двух точек."""
+    N и σ линейны по x, а u линейна только без погонной нагрузки"""
     if component not in COMPONENTS:
         raise ValueError(f"Неизвестная компонента: {component!r}.")
     series = []
@@ -138,7 +129,7 @@ def epure_series(project: Project, displacements, component: str,
 
 def component_range(project: Project, displacements, component: str,
                     points: int = 101) -> tuple[float, float]:
-    """Наименьшее и наибольшее значение компоненты по всем стержням (общая шкала графиков)."""
+    """Наименьшее и наибольшее значение компоненты по всем стержням"""
     if component not in COMPONENTS:
         raise ValueError(f"Неизвестная компонента: {component!r}.")
     values = [s.component(component) for p in range(1, project.n_bars + 1)
@@ -146,7 +137,7 @@ def component_range(project: Project, displacements, component: str,
     return min(values), max(values)
 
 
-# --- анализ результатов ---------------------------------------------------------------
+# анализ результатов
 @dataclass(frozen=True)
 class BarAnalysis:
     bar: int
@@ -154,8 +145,8 @@ class BarAnalysis:
     n_end: float
     sigma_start: float
     sigma_end: float
-    sigma_max: float          # наибольшее |σ| в стержне (достигается на конце)
-    x_at_max: float           # где именно (локальная координата: 0 или L)
+    sigma_max: float          # наибольшее |σ| в стержне
+    x_at_max: float
     allowable: float
     margin: float             # коэффициент запаса [σ]/|σ|max (inf, если σ = 0)
     ok: bool                  # |σ|max ≤ [σ]
@@ -168,11 +159,11 @@ class Analysis:
     failing: list[int]        # номера стержней, не проходящих по прочности
     governing_bar: int        # стержень с наибольшим |σ|
     max_sigma: float
-    max_sigma_x: float        # его глобальная координата
+    max_sigma_x: float        # глобальная координата
     min_margin: float
     max_u: float              # наибольшее |u|
     max_u_bar: int
-    max_u_x: float            # его глобальная координата
+    max_u_x: float            # глобальная координата
     equilibrium_error: float
 
 

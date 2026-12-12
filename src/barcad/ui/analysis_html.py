@@ -41,14 +41,14 @@ def analysis_html(analysis: Analysis) -> str:
             text += "  " + _colored("← прочность не обеспечена", T.ERR)
         parts.append(_line(text, top=14 if index == 0 else 3))
 
-    parts.append(_line(f"Наибольшее по модулю напряжение: {_bold(fmt(analysis.max_sigma))} — стержень "
+    parts.append(_line(f"Наибольшее по модулю напряжение: {_bold(fmt(analysis.max_sigma))} – стержень "
                        f"{analysis.governing_bar}, координата X = {html.escape(fmt(analysis.max_sigma_x))}.", top=14))
     parts.append(_line(f"Наименьший коэффициент запаса: {_bold(fmt(analysis.min_margin))}."))
-    parts.append(_line(f"Наибольшее по модулю перемещение: {_bold(fmt(analysis.max_u))} — стержень "
+    parts.append(_line(f"Наибольшее по модулю перемещение: {_bold(fmt(analysis.max_u))} – стержень "
                        f"{analysis.max_u_bar}, координата X = {html.escape(fmt(analysis.max_u_x))}."))
     if analysis.equilibrium_error <= EQUILIBRIUM_TOLERANCE:
         balance = "выполнена"
     else:
         balance = _colored("НЕ выполнена", T.ERR)
-    parts.append(_line(f"Проверка равновесия: относительная невязка {analysis.equilibrium_error:.2e} — {balance}."))
+    parts.append(_line(f"Проверка равновесия: относительная невязка {analysis.equilibrium_error:.2e} – {balance}."))
     return "".join(parts)

@@ -1,4 +1,4 @@
-"""Файл проекта: сохранение и загрузка Project в JSON."""
+"""Cохранение и загрузка Project в JSON"""
 from __future__ import annotations
 
 import json
@@ -6,12 +6,12 @@ from pathlib import Path
 
 from .model import Bar, Project
 
-FORMAT_VERSION = 2          # версия 1 хранила q внутри стержня; при чтении переносится
+FORMAT_VERSION = 2
 SUPPORTED_VERSIONS = (1, 2)
 
 
 class ProjectFileError(ValueError):
-    """Файл проекта повреждён или имеет неверную структуру."""
+    """Файл проекта повреждён или имеет неверную структуру"""
 
 
 def to_dict(project: Project) -> dict:

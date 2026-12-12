@@ -1,6 +1,6 @@
 """График компоненты вдоль стержня: оси, сетка, вертикальная штриховка, масштаб колёсиком.
 
-Колесо мыши — масштаб (с ограничителем MAX_ZOOM), перетаскивание — сдвиг, двойной щелчок —
+Колесо мыши – масштаб (с ограничителем MAX_ZOOM), перетаскивание – сдвиг, двойной щелчок –
 возврат к полному виду. Шкалу ординат можно задать снаружи, чтобы графики разных стержней
 были сопоставимы.
 """
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPolygonF
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QToolTip, QWidget
 
 from ...core.plot_math import (hatch_segments, nice_bounds, nice_ticks, pan_range, split_by_sign,
                                zoom_range)
@@ -23,6 +23,7 @@ MAX_ZOOM = 20.0               # во сколько раз можно прибл
 WHEEL_STEP = 1.25             # изменение масштаба за один «щелчок» колеса
 HATCH_SPACING = 5.0
 LEFT, RIGHT, TOP, BOTTOM = 90, 26, 58, 58
+HOVER_RADIUS = 9.0            # на каком расстоянии от точки показывается подсказка, px
 
 
 class PlotView(QWidget):
@@ -31,6 +32,9 @@ class PlotView(QWidget):
         self.setMinimumSize(420, 300)
         self._points: list[tuple[float, float]] = []
         self._marks: list[tuple[float, float]] = []    # помеченные точки кривой
+        self._tips: list[str] = []                     # подсказка для каждой помеченной точки
+        self._hover: int | None = None                 # точка под курсором
+        self.setMouseTracking(True)
         self._guides: list[float] = []                 # вертикальные пунктиры (границы стержней)
         self._title = ""
         self._x_label = ""
@@ -42,7 +46,7 @@ class PlotView(QWidget):
     # --- данные ---------------------------------------------------------------
     def set_series(self, points, title: str = "", x_label: str = "", y_label: str = "",
                    y_range: tuple[float, float] | None = None) -> None:
-        """y_range — общий диапазон ординат (например, по всем стержням); границы оси
+        """y_range – общий диапазон ординат (например, по всем стержням); границы оси
         округляются до «красивых» отметок, и ось не бывает короче данных."""
         self._points = list(points)
         self._title, self._x_label, self._y_label = title, x_label, y_label
@@ -57,10 +61,13 @@ class PlotView(QWidget):
             self._full = (x_lo, x_hi, y_lo, y_hi)
         self.reset_view()
 
-    def set_overlay(self, marks=(), guides=()) -> None:
-        """Пометки на графике: marks — точки (x, y), guides — x вертикальных пунктирных линий."""
+    def set_overlay(self, marks=(), guides=(), tips=()) -> None:
+        """Пометки на графике: marks – точки (x, y), guides – x вертикальных пунктирных линий,
+        tips – текст подсказки для каждой точки (показывается при наведении курсора)."""
         self._marks = list(marks)
         self._guides = list(guides)
+        self._tips = list(tips)
+        self._hover = None
         self.update()
 
     def reset_view(self) -> None:
@@ -104,8 +111,33 @@ class PlotView(QWidget):
         else:
             event.ignore()
 
+    def _mark_at(self, pos: QPointF) -> int | None:
+        """Номер помеченной точки под курсором (ближайшей в радиусе HOVER_RADIUS) или None."""
+        rect = self._plot_rect()
+        x_lo, x_hi, y_lo, y_hi = self._view
+        if not self._marks or x_hi <= x_lo or y_hi <= y_lo or rect.width() < 10 or rect.height() < 10:
+            return None
+        best, best_distance = None, HOVER_RADIUS
+        for index, (x, y) in enumerate(self._marks):
+            px = rect.left() + (x - x_lo) / (x_hi - x_lo) * rect.width()
+            py = rect.bottom() - (y - y_lo) / (y_hi - y_lo) * rect.height()
+            distance = ((px - pos.x()) ** 2 + (py - pos.y()) ** 2) ** 0.5
+            if distance <= best_distance:
+                best, best_distance = index, distance
+        return best
+
     def mouseMoveEvent(self, event):
         if self._drag is None:
+            index = self._mark_at(event.position())
+            if index != self._hover:
+                self._hover = index
+                self.update()
+            if index is not None and index < len(self._tips):
+                QToolTip.showText(event.globalPosition().toPoint(), self._tips[index], self)
+                self.setCursor(Qt.CursorShape.PointingHandCursor)
+            else:
+                QToolTip.hideText()
+                self.unsetCursor()
             return
         rect = self._plot_rect()
         start, view = self._drag
@@ -120,6 +152,12 @@ class PlotView(QWidget):
     def mouseReleaseEvent(self, event):
         self._drag = None
         self.unsetCursor()
+
+    def leaveEvent(self, event):
+        self._hover = None
+        QToolTip.hideText()
+        self.update()
+        super().leaveEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         self.reset_view()
@@ -195,8 +233,9 @@ class PlotView(QWidget):
         p.setClipRect(rect.adjusted(-8, -8, 8, 8))           # маркеры у края рамки не обрезаются
         p.setPen(QPen(fg, 1.2))
         p.setBrush(MARK_COLOR)
-        for x, y in self._marks:
-            p.drawEllipse(QPointF(px(x), py(y)), 4.5, 4.5)
+        for index, (x, y) in enumerate(self._marks):
+            radius = 6.5 if index == self._hover else 4.5          # точка под курсором крупнее
+            p.drawEllipse(QPointF(px(x), py(y)), radius, radius)
         p.restore()
 
         p.setPen(QPen(fg, 1.2))
@@ -226,5 +265,5 @@ class PlotView(QWidget):
         p.setPen(QPen(hint))
         p.drawText(QRectF(rect.left(), 28, rect.width(), 18),
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                   f"масштаб ×{self.zoom:.1f} · колесо — масштаб, перетаскивание — сдвиг, "
-                   f"двойной щелчок — сброс")
+                   f"масштаб ×{self.zoom:.1f} · колесо – масштаб, перетаскивание – сдвиг, "
+                   f"двойной щелчок – сброс")

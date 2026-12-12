@@ -1,9 +1,6 @@
 """Редактирование цепочки стержней с согласованной перенумерацией узлов и нагрузок.
 
-Функции не меняют переданный Project, а возвращают новый.
-
 Правила
--------
 Удаление стержня p: сам стержень и его погонная нагрузка удаляются, узлы p и p+1
 сливаются в один (узел p), все последующие узлы и стержни сдвигаются на единицу.
 Силы слившихся узлов складываются, опора есть в объединённом узле, если она была
@@ -11,7 +8,7 @@
 
 Перемещение стержня: вместе со стержнем едут его погонная нагрузка и силы в его левом
 узле (последний узел цепочки остаётся последним и сохраняет свою силу).
-Опоры привязаны к месту (номерам узлов) и не перемещаются.
+Опоры привязаны к месту и не перемещаются.
 """
 from __future__ import annotations
 
@@ -29,7 +26,6 @@ def _nonzero(x) -> bool:
 
 
 def delete_bar(project: Project, number: int) -> tuple[Project, list[str]]:
-    """Удаляет стержень с номером number (с единицы). Возвращает проект и замечания."""
     m = project.n_bars
     if not 1 <= number <= m:
         raise ValueError(f"Нет стержня {number} (в конструкции стержней: {m}).")
@@ -71,16 +67,14 @@ def delete_bar(project: Project, number: int) -> tuple[Project, list[str]]:
 
 
 def delete_bars(project: Project, numbers) -> tuple[Project, list[str]]:
-    """Удаляет несколько стержней (номера — по исходной нумерации)."""
     notes: list[str] = []
-    for number in sorted(set(numbers), reverse=True):   # с конца: младшие номера не сдвигаются
+    for number in sorted(set(numbers), reverse=True):
         project, new_notes = delete_bar(project, number)
         notes.extend(new_notes)
     return project, notes
 
 
 def move_bar(project: Project, number: int, new_number: int) -> Project:
-    """Переставляет стержень number на место new_number (оба — с единицы)."""
     m = project.n_bars
     for value in (number, new_number):
         if not 1 <= value <= m:
@@ -91,7 +85,7 @@ def move_bar(project: Project, number: int, new_number: int) -> Project:
     order.insert(new_number - 1, number)
     bar_map = {old: position + 1 for position, old in enumerate(order)}
     node_map = dict(bar_map)
-    node_map[m + 1] = m + 1                 # последний узел остаётся на месте
+    node_map[m + 1] = m + 1
 
     return Project(
         bars=[replace(project.bars[old - 1]) for old in order],

@@ -1,9 +1,4 @@
-"""Создаёт JSON-проекты и эталонные ответы из встроенных примеров (barcad/examples.py).
-
-Запуск: python examples/make_examples.py
-Файлы нужны, чтобы открывать задачи через «Файл → Открыть файл проекта» и сверять ответы;
-в самой программе те же задачи доступны из меню «Файл → Примеры».
-"""
+"""Создаёт JSON-проекты и эталонные ответы из встроенных примеров (barcad/examples.py)"""
 import json
 import os
 import sys
@@ -11,8 +6,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from barcad.core.project_file import save_project   # noqa: E402
-from barcad.examples import EXAMPLES                # noqa: E402
+from barcad.core.project_file import save_project
+from barcad.examples import EXAMPLES
 
 
 def main() -> None:

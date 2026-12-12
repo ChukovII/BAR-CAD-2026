@@ -39,7 +39,7 @@ class _ShiftWheel(QObject):
 
 def smooth_scrolling(view: QAbstractItemView) -> None:
     """Прокрутка по пикселям вместо «по ячейкам»: ползунок движется плавно, без рывков;
-    Shift + колесо — по горизонтали."""
+    Shift + колесо – по горизонтали."""
     view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     view.verticalScrollBar().setSingleStep(SCROLL_STEP)
@@ -47,10 +47,21 @@ def smooth_scrolling(view: QAbstractItemView) -> None:
     _ShiftWheel(view)
 
 
+def strip_cell_spaces(item: QTableWidgetItem) -> None:
+    """Пробелы в начале и в конце введённого значения не нужны: убираем их сразу, чтобы числа
+    в столбце не «плыли» из-за случайного пробела."""
+    text = item.text()
+    clean = text.strip().strip("\u00a0")
+    if clean != text:
+        item.setText(clean)
+
+
 def style_table(table: QTableWidget) -> None:
-    """Чередующиеся строки, плавная прокрутка; сами цвета задаёт тема (ui/theme)."""
+    """Чередующиеся строки, плавная прокрутка, обрезка пробелов в ячейках; сами цвета задаёт
+    тема (ui/theme)."""
     table.setAlternatingRowColors(True)
     smooth_scrolling(table)
+    table.itemChanged.connect(strip_cell_spaces)
     table.setShowGrid(True)
 
 
@@ -81,7 +92,7 @@ class _EqualColumns(QObject):
         return False
 
     def schedule(self, *args) -> None:
-        if not self._pending:                     # много setItem подряд — один пересчёт
+        if not self._pending:                     # много setItem подряд – один пересчёт
             self._pending = True
             QTimer.singleShot(0, self.fit)
 

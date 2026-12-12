@@ -1,4 +1,4 @@
-"""Стартовый экран: название, три модуля (описание и предупреждение — при наведении), выход."""
+"""Стартовый экран: название, три модуля (описание и предупреждение – при наведении), выход."""
 from __future__ import annotations
 
 import html
@@ -15,7 +15,7 @@ COLOR_WARNING = T.WARN
 
 DESCRIPTIONS = {
     "pre": "Ввод данных о стержнях, нагрузках и опорах, проверка исходных данных, "
-           "расчётная схема. Результат — файл проекта.",
+           "расчётная схема. Результат – файл проекта.",
     "proc": "Расчёт перемещений узлов Δ по файлу проекта (метод перемещений).",
     "post": "Продольные силы N, напряжения σ и перемещения u: таблицы, графики, эпюры, "
             "сечение, проверка прочности и отчёт.",
@@ -34,6 +34,24 @@ class HoverButton(QPushButton):
 
     def leaveEvent(self, event):
         self.unhovered.emit()
+        super().leaveEvent(event)
+
+
+class DangerButton(QPushButton):
+    """Кнопка опасного действия (выход): при наведении рамка, фон и подпись становятся красными.
+    Состояние хранится в свойстве hot: так цвет подписи применяется надёжнее, чем через :hover."""
+
+    def _set_hot(self, hot: bool) -> None:
+        self.setProperty("hot", hot)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def enterEvent(self, event):
+        self._set_hot(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._set_hot(False)
         super().leaveEvent(event)
 
 
@@ -91,7 +109,7 @@ class LauncherPage(QWidget):
         examples_button = QPushButton("Готовые примеры")
         examples_button.setMinimumHeight(38)
         examples_button.setMenu(self._build_examples_menu(examples_button))
-        exit_button = QPushButton("Выход")
+        exit_button = DangerButton("Выход")
         exit_button.setObjectName("danger")
         exit_button.setMinimumHeight(38)
         exit_button.clicked.connect(lambda checked=False: self.exit_requested.emit())

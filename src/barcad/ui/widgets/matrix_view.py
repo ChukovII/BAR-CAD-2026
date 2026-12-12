@@ -1,6 +1,6 @@
 """Матрицы и векторы в математическом виде: скобки по бокам, числа выровнены по столбцам.
 
-MatrixView рисует одну матрицу или один вектор, EquationView — всю систему [A]·{Δ} = {b}.
+MatrixView рисует одну матрицу или один вектор, EquationView – всю систему [A]·{Δ} = {b}.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ TITLE_GAP = 8       # зазор между подписью слева и ск�
 
 
 class MatrixView(QWidget):
-    """kind = "matrix" — квадратные скобки [ ], kind = "vector" — круглые ( )."""
+    """kind = "matrix" – квадратные скобки [ ], kind = "vector" – круглые ( )."""
 
     def __init__(self, title: str = "", rows=None, kind: str = "matrix", align: str = "right",
                  dim_zero: bool = False, parent=None):
@@ -104,7 +104,7 @@ class MatrixView(QWidget):
 
     def _bracket(self, p: QPainter, color: QColor, x: float, top: float, height: float,
                  left_side: bool) -> None:
-        """Скобка шириной BRACKET_W, левый край которой — x."""
+        """Скобка шириной BRACKET_W, левый край которой – x."""
         path = QPainterPath()
         bottom = top + height
         mid = top + height / 2

@@ -1,6 +1,8 @@
 """Страница препроцессора: ввод данных, диагностика, схема, редактирование стержней."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (QDockWidget, QFileDialog, QLabel, QLineEdit, QListWidget,
@@ -11,7 +13,7 @@ from ..core import editing
 from ..core.diagnostics import Issue, diagnose, has_errors
 from ..core.model import Project
 from ..core.project_file import ProjectFileError, load_project, save_project, to_dict
-from ..examples import get_example, write_example
+from ..examples import examples_dir, get_example, write_example
 from . import forms
 from .dialogs import ask_choice
 from .paths import remember_dir, start_dir, suggest_path
@@ -31,8 +33,8 @@ class PreprocessorPage(QMainWindow):
     """Страница препроцессора. Панели (Стержни, Нагрузки, Опоры, Диагностика) можно перетаскивать,
     собирать во вкладки и отделять в отдельные окна; по умолчанию они внутри приложения.
 
-    Сигналы: session_changed — проект открыт, сохранён или сброшен (сессия обновлена);
-    message — текст для строки состояния окна."""
+    Сигналы: session_changed – проект открыт, сохранён или сброшен (сессия обновлена);
+    message – текст для строки состояния окна."""
 
     session_changed = Signal()
     message = Signal(str, int)
@@ -93,7 +95,7 @@ class PreprocessorPage(QMainWindow):
         smooth_scrolling(self.log)
         self.log.setWordWrap(True)
 
-        hint = QLabel("Силы задаются в узлах, погонные нагрузки — на стержнях. Стержень p "
+        hint = QLabel("Силы задаются в узлах, погонные нагрузки – на стержнях. Стержень p "
                       "соединяет узлы p и p+1. Единицы измерения выбирайте единообразно "
                       "(например, СИ). Панели можно перетаскивать за заголовок и отделять в окно.")
         hint.setWordWrap(True)
@@ -119,7 +121,7 @@ class PreprocessorPage(QMainWindow):
         self.resizeDocks([diagnostics_dock], [150], Qt.Orientation.Vertical)
 
     def hideEvent(self, event):
-        """Отделённые панели — отдельные окна: при уходе со страницы прячем их."""
+        """Отделённые панели – отдельные окна: при уходе со страницы прячем их."""
         self._floating_hidden = [d for d in self._docks if d.isFloating() and d.isVisible()]
         for dock in self._floating_hidden:
             dock.hide()
@@ -146,7 +148,7 @@ class PreprocessorPage(QMainWindow):
         self._project = project
         self.scheme.set_project(project)
         # Пока в таблицах есть нечитаемые ячейки, показываем только их:
-        # формальная диагностика имеет смысл, когда все поля — числа.
+        # формальная диагностика имеет смысл, когда все поля – числа.
         self._issues = cell_issues if cell_issues else diagnose(project)
         self._show_issues(self._issues)
 
@@ -232,7 +234,7 @@ class PreprocessorPage(QMainWindow):
         return bool(cell_issues) or to_dict(project) != self._snapshot
 
     def maybe_save(self) -> bool:
-        """Если есть несохранённые изменения, спрашивает, что делать. False — отмена.
+        """Если есть несохранённые изменения, спрашивает, что делать. False – отмена.
         «Не сохранять» отменяет изменения: данные возвращаются к последнему сохранённому
         состоянию (или к пустому проекту, если проект ещё не сохранялся)."""
         if not self.has_unsaved_changes():
@@ -298,8 +300,9 @@ class PreprocessorPage(QMainWindow):
         self.session_changed.emit()
         self.message.emit(status_text, 8000)
 
-    def save_project_file(self) -> bool:
-        """Сохраняет проект в файл. True — сохранено."""
+    def save_project_file(self, ask_path: bool = True) -> bool:
+        """Сохраняет проект в файл. True – сохранено. ask_path=False (Ctrl+S): если проект уже
+        открыт из файла (не из папки готовых примеров), записывает в него без диалога."""
         self.refresh()
         if any(i.code in (forms.BAD_CELL, forms.DUPLICATE_LOAD) for i in self._issues):
             QMessageBox.warning(self, "Файл не сохранён",
@@ -314,13 +317,19 @@ class PreprocessorPage(QMainWindow):
                 ["Сохранить", "Отмена"], default=1)
             if choice != 0:
                 return False
-        name = self.session.path.name if self.session.path else "project.json"
-        path, _ = QFileDialog.getSaveFileName(self, "Сохранить файл проекта",
-                                              suggest_path(self.session, name), "Файл проекта (*.json)")
-        if not path:
-            return False
-        if not path.lower().endswith(".json"):
-            path += ".json"
+        current = self.session.path
+        quick = (not ask_path and current is not None
+                 and Path(current).parent.resolve() != examples_dir().resolve())
+        if quick:
+            path = str(current)
+        else:
+            name = current.name if current else "project.json"
+            path, _ = QFileDialog.getSaveFileName(self, "Сохранить файл проекта",
+                                                  suggest_path(self.session, name), "Файл проекта (*.json)")
+            if not path:
+                return False
+            if not path.lower().endswith(".json"):
+                path += ".json"
         try:
             save_project(self._project, path)
         except OSError as exc:
